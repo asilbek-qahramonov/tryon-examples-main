@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "URBAN - Virtual Try-On",
+  title: "Virtual Try-On",
   description:
     "Add real-time virtual try-on to your product pages with Decart",
 };
@@ -14,7 +14,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="uz">
-      <body className="antialiased bg-neutral-50 text-neutral-900">
+      <body className="antialiased bg-neutral-50 text-neutral-900" suppressHydrationWarning>
         {children}
       </body>
     </html>

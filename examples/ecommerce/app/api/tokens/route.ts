@@ -1,8 +1,9 @@
 import { createDecartClient } from "@decartai/sdk";
 import { NextResponse } from "next/server";
+import { getApiKey } from "@/lib/settings-store";
 
 export async function POST() {
-  const apiKey = process.env.DECART_API_KEY;
+  const apiKey = getApiKey("decart");
   if (!apiKey) {
     return NextResponse.json(
       { error: "DECART_API_KEY is not set" },

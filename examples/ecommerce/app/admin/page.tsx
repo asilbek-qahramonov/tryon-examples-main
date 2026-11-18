@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { PRODUCT_LIMITS, Product } from "@/lib/products";
+import { DeliveryPanel, KeysPanel, PasswordPanel, useAdminSettings } from "@/components/AdminSettings";
 
 interface Session {
   configured: boolean;
@@ -79,7 +80,7 @@ export default function AdminPage() {
       <nav className="border-b border-neutral-200 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <span className="text-xl font-bold tracking-widest uppercase">
-            Urban <span className="text-neutral-400 font-normal">admin</span>
+            Admin
           </span>
           <a href="/" className="text-sm text-neutral-500 hover:text-neutral-900">
             Do&apos;konga qaytish →
@@ -97,10 +98,79 @@ export default function AdminPage() {
         ) : !session.authenticated ? (
           <LoginForm onSuccess={loadSession} />
         ) : (
-          <Dashboard autoPrompt={session.autoPrompt} onLogout={loadSession} />
+          <AdminHome autoPrompt={session.autoPrompt} onLogout={loadSession} />
         )}
       </div>
     </main>
+  );
+}
+
+const TABS = [
+  { id: "products", label: "Mahsulotlar" },
+  { id: "delivery", label: "Yetkazib berish" },
+  { id: "keys", label: "API kalitlar" },
+  { id: "password", label: "Parol" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+function AdminHome({
+  autoPrompt,
+  onLogout,
+}: {
+  autoPrompt: boolean;
+  onLogout: () => void;
+}) {
+  const [tab, setTab] = useState<TabId>("products");
+  const settings = useAdminSettings(onLogout);
+
+  async function logout() {
+    await fetch("/api/admin/login", { method: "DELETE" }).catch(() => undefined);
+    onLogout();
+  }
+
+  // Saving an OpenAI key turns the "write prompt from image" button on or off.
+  const hasOpenAI = settings.data ? Boolean(settings.data.keys.openai.source) : autoPrompt;
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-4 mb-8 border-b border-neutral-200">
+        <div className="flex gap-1 overflow-x-auto -mb-px" role="tablist">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`px-4 py-2.5 text-sm whitespace-nowrap border-b-2 transition-colors ${
+                tab === t.id
+                  ? "border-neutral-900 text-neutral-900 font-medium"
+                  : "border-transparent text-neutral-500 hover:text-neutral-900"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <button onClick={logout} className="text-sm text-neutral-500 hover:text-neutral-900 shrink-0 pb-2">
+          Chiqish
+        </button>
+      </div>
+
+      {tab === "products" ? (
+        <Dashboard autoPrompt={hasOpenAI} onLogout={onLogout} />
+      ) : tab === "password" ? (
+        <PasswordPanel onUnauthorized={onLogout} />
+      ) : settings.error ? (
+        <p className="text-sm text-red-600">{settings.error}</p>
+      ) : !settings.data ? (
+        <p className="text-sm text-neutral-500">Yuklanmoqda…</p>
+      ) : tab === "delivery" ? (
+        <DeliveryPanel initial={settings.data.delivery} onSaved={settings.setData} onUnauthorized={onLogout} />
+      ) : (
+        <KeysPanel keys={settings.data.keys} onSaved={settings.setData} onUnauthorized={onLogout} />
+      )}
+    </>
   );
 }
 
@@ -207,11 +277,6 @@ function Dashboard({
     loadProducts();
   }, [loadProducts]);
 
-  async function logout() {
-    await fetch("/api/admin/login", { method: "DELETE" }).catch(() => undefined);
-    onLogout();
-  }
-
   async function remove(product: Product) {
     setDeletingId(product.id);
     setNotice(null);
@@ -254,17 +319,9 @@ function Dashboard({
       />
 
       <section>
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold">
-            Mahsulotlar {products ? `(${products.length})` : ""}
-          </h2>
-          <button
-            onClick={logout}
-            className="text-sm text-neutral-500 hover:text-neutral-900"
-          >
-            Chiqish
-          </button>
-        </div>
+        <h2 className="text-lg font-semibold">
+          Mahsulotlar {products ? `(${products.length})` : ""}
+        </h2>
 
         {notice && (
           <p className="mt-3 text-sm bg-neutral-100 rounded-md px-3 py-2">{notice}</p>

@@ -1,17 +1,50 @@
 "use client";
 
-import { CSSProperties, useEffect, useState } from "react";
+import { CSSProperties, FormEvent, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { Product } from "@/lib/products";
-import { ProductCard } from "@/components/ProductCard";
+import { DEFAULT_DELIVERY, DeliverySettings, deliveryLine } from "@/lib/settings";
+import { BagIcon, HeartIcon, ProductCard } from "@/components/ProductCard";
 import { TryOnModal } from "@/components/TryOnModal";
 
-const RAIL_COUNT = 6;
+// Categories are derived from the product name so admin-added items still land somewhere.
+const CATEGORIES = [
+  { id: "ustki", label: "Ustki kiyim", match: /jacket|blazer|bomber|coat|parka/i },
+  { id: "hudi", label: "Hudi va sviterlar", match: /hoodie|crewneck|sweat|zip/i },
+  { id: "futbolka", label: "Futbolka va polo", match: /t-shirt|tee|polo|shirt/i },
+  { id: "bosh", label: "Bosh kiyimlar", match: /beanie|cap|hat/i },
+] as const;
+const OTHER = { id: "boshqa", label: "Boshqa" };
+
+function categoryOf(product: Product) {
+  return CATEGORIES.find((c) => c.match.test(product.name)) ?? OTHER;
+}
+
+type Sort = "tavsiya" | "arzon" | "qimmat";
 
 export default function HomePage() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [products, setProducts] = useState<Product[] | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const [filter, setFilter] = useState<string>("all");
+  const [sort, setSort] = useState<Sort>("tavsiya");
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [liked, setLiked] = useState<Set<string>>(new Set());
+  const [bag, setBag] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const [subscribed, setSubscribed] = useState(false);
+  const [delivery, setDelivery] = useState<DeliverySettings>(DEFAULT_DELIVERY);
+
+  useEffect(() => {
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { delivery?: DeliverySettings } | null) => {
+        if (data?.delivery) setDelivery(data.delivery);
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,169 +65,291 @@ export default function HomePage() {
     };
   }, []);
 
-  const railProducts = products?.slice(0, RAIL_COUNT) ?? [];
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2400);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const categories = useMemo(() => {
+    if (!products) return [];
+    const all = [...CATEGORIES, OTHER];
+    return all
+      .map((c) => ({ ...c, items: products.filter((p) => categoryOf(p).id === c.id) }))
+      .filter((c) => c.items.length > 0);
+  }, [products]);
+
+  const visible = useMemo(() => {
+    if (!products) return [];
+    const q = query.trim().toLowerCase();
+    const list = products.filter(
+      (p) => (filter === "all" || categoryOf(p).id === filter) && (!q || p.name.toLowerCase().includes(q))
+    );
+    if (sort === "arzon") list.sort((a, b) => a.price - b.price);
+    if (sort === "qimmat") list.sort((a, b) => b.price - a.price);
+    return list;
+  }, [products, filter, sort, query]);
+
+  const newIds = useMemo(() => new Set(products?.slice(0, 3).map((p) => p.id)), [products]);
+
+  const hero = useMemo(() => {
+    if (!products || products.length === 0) return [];
+    const main = products.find((p) => categoryOf(p).id === "ustki") ?? products[0];
+    return [main, ...products.filter((p) => p.id !== main.id).slice(0, 2)];
+  }, [products]);
+
+  const announceDelivery = deliveryLine(delivery);
+  const perks = PERKS.flatMap((perk) => {
+    if (perk.id !== "delivery") return [perk];
+    if (!delivery.enabled) return [];
+    const free = delivery.freeFrom > 0 || delivery.price === 0;
+    const text = [
+      delivery.freeFrom > 0 ? `$${delivery.freeFrom} dan yuqori` : delivery.price > 0 ? `$${delivery.price}` : null,
+      delivery.days,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return [{ ...perk, title: free ? "Bepul yetkazib berish" : "Yetkazib berish", text: text || delivery.regions }];
+  });
+
+  function toggleLike(id: string) {
+    setLiked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function addToBag(product: Product) {
+    setBag((n) => n + 1);
+    setToast(`${product.name} savatga qo'shildi`);
+  }
+
+  function pickCategory(id: string) {
+    setFilter(id);
+    setMenuOpen(false);
+    document.getElementById("katalog")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function onSubscribe(e: FormEvent) {
+    e.preventDefault();
+    setSubscribed(true);
+  }
 
   return (
-    <main className="store">
-      {/* ============ HERO: the rail ============ */}
-      <section id="top" className="stage" aria-label="Yangi kolleksiya">
-        <div className="bigword" aria-hidden="true">Urban</div>
+    <main className="store shop">
+      {/* ============ ANNOUNCEMENT ============ */}
+      <div className="announce">
+        <span>Har bir kiyimni xarid qilishdan oldin kamerada kiyib ko&apos;ring</span>
+        {announceDelivery && (
+          <>
+            <span className="hidden md:inline opacity-50">·</span>
+            <span className="hidden md:inline">{announceDelivery}</span>
+          </>
+        )}
+      </div>
 
-        <header className="relative z-10 px-site h-[76px] grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-4">
-          <a href="#top" className="text-[17px] font-medium tracking-[0.3em] justify-self-start" aria-label="Urban — bosh sahifa">
-            URBAN
+      {/* ============ HEADER ============ */}
+      <header className="shop-header">
+        <div className="px-site h-[68px] grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+          <div className="flex items-center gap-7">
+            <button
+              type="button"
+              className="icon-btn menu-btn -ml-2"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="Menyu"
+              aria-expanded={menuOpen}
+            >
+              <MenuIcon open={menuOpen} />
+            </button>
+            <nav className="shop-nav hidden lg:flex gap-7" aria-label="Bo'limlar">
+              <a href="#katalog" onClick={() => setFilter("all")}>Yangi kolleksiya</a>
+              {CATEGORIES.slice(0, 3).map((c) => (
+                <a key={c.id} href="#katalog" onClick={(e) => { e.preventDefault(); pickCategory(c.id); }}>
+                  {c.label}
+                </a>
+              ))}
+            </nav>
+          </div>
+
+          <a href="#top" className="logo" aria-label="Bosh sahifa">
+            DECART
+            <small>atelier</small>
           </a>
-          <nav className="nav hidden md:flex gap-8 text-[14px]" aria-label="Bo'limlar">
-            <a href="#katalog">Katalog</a>
-            <a href="#qanday">Qanday ishlaydi</a>
+
+          <div className="flex items-center justify-end gap-1">
+            <button type="button" className="icon-btn" onClick={() => setSearchOpen((v) => !v)} aria-label="Qidirish" aria-expanded={searchOpen}>
+              <SearchIcon />
+            </button>
+            <button type="button" className="icon-btn like-btn relative" aria-label={`Sevimlilar: ${liked.size}`}>
+              <HeartIcon />
+              {liked.size > 0 && <span className="count">{liked.size}</span>}
+            </button>
+            <button type="button" className="icon-btn relative" aria-label={`Savat: ${bag}`}>
+              <BagIcon />
+              {bag > 0 && <span className="count">{bag}</span>}
+            </button>
+          </div>
+        </div>
+
+        {searchOpen && (
+          <div className="px-site pb-4">
+            <div className="search-box">
+              <SearchIcon />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  document.getElementById("katalog")?.scrollIntoView({ behavior: "smooth" });
+                }}
+                placeholder="Kiyim nomini yozing…"
+                aria-label="Kiyim qidirish"
+              />
+              {query && (
+                <button type="button" onClick={() => setQuery("")} className="text-[13px] underline underline-offset-4">
+                  Tozalash
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {menuOpen && (
+          <nav className="mobile-menu lg:hidden" aria-label="Mobil menyu">
+            <button type="button" onClick={() => pickCategory("all")}>Hammasi</button>
+            {categories.map((c) => (
+              <button key={c.id} type="button" onClick={() => pickCategory(c.id)}>
+                {c.label}
+                <span className="tnum text-[color:var(--muted)]">{c.items.length}</span>
+              </button>
+            ))}
           </nav>
-          <a href="#katalog" className="pill-cta justify-self-end">
-            <span className="live-dot" aria-hidden="true" />
-            Kiyib ko&apos;rish
-          </a>
-        </header>
+        )}
+      </header>
 
-        <div className="rail-zone">
-          <div className="rail" aria-hidden="true" />
-          <div className="rail-items">
-            {products === null && !loadError
-              ? Array.from({ length: RAIL_COUNT }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="hang ghost-hang"
-                    style={{ "--dd": `${i * 0.08}s` } as CSSProperties}
-                    aria-hidden="true"
-                  >
-                    <Hook />
-                    <div className="print" />
-                  </div>
-                ))
-              : railProducts.map((product, i) => (
+      {/* ============ HERO ============ */}
+      <section id="top" className="px-site pt-5 scroll-mt-24">
+        <div className="hero">
+          <div className="hero-copy">
+            <span className="eyebrow">Kuz — Qish 2026</span>
+            <h1 className="display text-[clamp(44px,6vw,96px)] leading-[0.95] mt-5">
+              Yangi
+              <br />
+              <em className="italic">kolleksiya</em>
+            </h1>
+            <p className="mt-6 max-w-[400px] text-[16px] leading-[1.65] text-[color:var(--muted)]">
+              Istalgan kiyimni tanlang — kamerangiz ochiladi va u ustingizda jonli
+              ko&apos;rinadi. Kiyinish xonasiz, navbatsiz.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <a href="#katalog" className="sbtn">
+                Xarid qilish
+                <Arrow />
+              </a>
+              {hero[0] && (
+                <button type="button" className="sbtn outline" onClick={() => setSelectedProduct(hero[0])}>
+                  <span className="live-dot" aria-hidden="true" />
+                  Hoziroq kiyib ko&apos;ring
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="hero-media">
+            {hero.length === 0
+              ? [0, 1, 2].map((i) => <div key={i} className={`hero-tile skel ${i === 0 ? "big" : ""}`} />)
+              : hero.map((p, i) => (
                   <button
-                    key={product.id}
+                    key={p.id}
                     type="button"
-                    className="hang"
-                    style={{ "--dd": `${0.15 + i * 0.09}s` } as CSSProperties}
-                    onClick={() => setSelectedProduct(product)}
-                    aria-label={`Kiyib ko'rish: ${product.name}, $${product.price}`}
+                    className={`hero-tile ${i === 0 ? "big" : ""}`}
+                    onClick={() => setSelectedProduct(p)}
+                    aria-label={`Kiyib ko'rish: ${p.name}`}
                   >
-                    <Hook />
-                    <span className="print block">
-                      <Image
-                        src={product.image}
-                        alt=""
-                        fill
-                        className="object-cover"
-                        sizes="200px"
-                        priority={i < 4}
-                      />
-                    </span>
-                    <span className="tip block">
-                      <span className="block text-[14px] font-medium leading-tight">{product.name}</span>
-                      <span className="block text-[13px] text-[color:var(--fg2)] tnum mt-0.5">${product.price} · kiyib ko&apos;rish</span>
+                    <Image src={p.image} alt="" fill className="object-cover" sizes="(max-width: 1024px) 50vw, 30vw" priority />
+                    <span className="hero-tag">
+                      <span>{p.name}</span>
+                      <span className="tnum">${p.price}</span>
                     </span>
                   </button>
                 ))}
           </div>
-          <div className="rail-floor" aria-hidden="true" />
-        </div>
-
-        <div className="relative z-10 mt-auto px-site pb-[clamp(28px,5vh,56px)] grid gap-8 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-end">
-          <h1 className="display text-[clamp(46px,5.6vw,92px)] leading-[0.95]">
-            Avval kiyib ko&apos;ring,
-            <br />
-            <em className="italic">keyin</em> oling.
-          </h1>
-          <div className="max-w-[440px] lg:justify-self-end">
-            <p className="text-[16px] leading-[1.6] text-[color:var(--fg2)]">
-              Istalgan kiyimni bosing — kamerangiz ochiladi va kiyim ustingizda
-              jonli ko&apos;rinadi. Kiyinish xonasiz, navbatsiz.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a href="#katalog" className="btn">
-                Katalogni ochish
-                <Arrow />
-              </a>
-              <a href="#qanday" className="btn ghost">
-                Qanday ishlaydi
-              </a>
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* ============ MARQUEE ============ */}
-      <div className="marq" aria-hidden="true">
-        <div className="marq-track">
-          {[0, 1].map((k) => (
-            <div key={k} className="flex items-center gap-[34px] pr-[34px]">
-              <span>Virtual kiyib ko&apos;rish</span>
-              <Star />
-              <span className="i">jonli efirda</span>
-              <Star />
-              <span>Kuz — Qish 2026</span>
-              <Star />
-              <span className="i">o&apos;z kamerangizda</span>
-              <Star />
-            </div>
+      {/* ============ PERKS ============ */}
+      <section className="px-site">
+        <ul className="perks" style={{ "--n": perks.length } as CSSProperties}>
+          {perks.map((perk) => (
+            <li key={perk.title}>
+              <span className="perk-ic" aria-hidden="true">{perk.icon}</span>
+              <span>
+                <b>{perk.title}</b>
+                <span>{perk.text}</span>
+              </span>
+            </li>
           ))}
-        </div>
-      </div>
-
-      {/* ============ HOW IT WORKS ============ */}
-      <section
-        id="qanday"
-        className="bg-[color:var(--mist)] text-[color:var(--ink)] px-site py-[clamp(72px,11vw,150px)] scroll-mt-4"
-      >
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-20">
-          <h2 className="display text-[clamp(40px,5.4vw,80px)] leading-[0.98]">
-            Oynangiz —
-            <br />
-            <em className="italic">kamerangiz.</em>
-          </h2>
-          <ol className="border-t border-[color:var(--iline)]">
-            {STEPS.map((step, i) => (
-              <li
-                key={step.title}
-                className="grid grid-cols-[56px_minmax(0,1fr)] md:grid-cols-[88px_minmax(0,0.9fr)_minmax(0,1.1fr)] gap-x-6 gap-y-2 py-7 md:py-9 border-b border-[color:var(--iline)]"
-              >
-                <span className="display italic text-[34px] md:text-[44px] leading-none text-[color:var(--ink2)]">
-                  {i + 1}
-                </span>
-                <h3 className="text-[19px] md:text-[21px] font-medium leading-snug">{step.title}</h3>
-                <p className="col-start-2 md:col-start-3 text-[15px] leading-[1.6] text-[color:var(--ink2)] max-w-[44ch]">
-                  {step.text}
-                </p>
-              </li>
-            ))}
-          </ol>
-        </div>
+        </ul>
       </section>
+
+      {/* ============ CATEGORIES ============ */}
+      {categories.length > 0 && (
+        <section className="px-site pt-[clamp(56px,8vw,110px)]">
+          <div className="flex items-end justify-between gap-6 mb-7">
+            <h2 className="display text-[clamp(32px,3.6vw,52px)] leading-none">Kategoriyalar</h2>
+            <a href="#katalog" className="link-u text-[14px]" onClick={() => setFilter("all")}>Hammasini ko&apos;rish</a>
+          </div>
+          <div className="cats">
+            {categories.map((c) => (
+              <button key={c.id} type="button" className="cat" onClick={() => pickCategory(c.id)}>
+                <span className="cat-img">
+                  <Image src={c.items[0].image} alt="" fill className="object-cover" sizes="(max-width: 768px) 50vw, 25vw" />
+                </span>
+                <span className="mt-3 flex items-baseline justify-between gap-3">
+                  <span className="text-[16px] font-medium">{c.label}</span>
+                  <span className="tnum text-[13px] text-[color:var(--muted)]">{c.items.length} ta</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ============ CATALOG ============ */}
-      <section id="katalog" className="px-site pt-[clamp(72px,10vw,140px)] pb-[clamp(80px,10vw,140px)] scroll-mt-4">
-        <div className="flex flex-wrap items-end justify-between gap-6 mb-[clamp(36px,5vw,64px)]">
-          <h2 className="display text-[clamp(44px,6vw,88px)] leading-[0.95]">
+      <section id="katalog" className="px-site pt-[clamp(56px,8vw,110px)] pb-[clamp(64px,9vw,120px)] scroll-mt-20">
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+          <h2 className="display text-[clamp(32px,3.6vw,52px)] leading-none">
             Katalog
-            {products && (
-              <em className="italic text-[color:var(--fg3)] text-[0.5em] align-top ml-3 tnum">
-                {products.length} ta
-              </em>
-            )}
+            {products && <span className="tnum font-body text-[15px] text-[color:var(--muted)] ml-3 align-middle">{visible.length} mahsulot</span>}
           </h2>
-          <p className="max-w-[360px] text-[15px] leading-[1.6] text-[color:var(--fg2)]">
-            Kiyimni tanlang — kamerangizda o&apos;zingizda ko&apos;ring. Kerakli
-            ruxsatni brauzer bir marta so&apos;raydi.
-          </p>
+          <label className="sort">
+            <span className="text-[color:var(--muted)]">Saralash:</span>
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+              <option value="tavsiya">Tavsiya etilgan</option>
+              <option value="arzon">Arzonroq avval</option>
+              <option value="qimmat">Qimmatroq avval</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="chips" role="tablist" aria-label="Kategoriya bo'yicha filtr">
+          <button type="button" role="tab" aria-selected={filter === "all"} className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>
+            Hammasi
+          </button>
+          {categories.map((c) => (
+            <button key={c.id} type="button" role="tab" aria-selected={filter === c.id} className={filter === c.id ? "on" : ""} onClick={() => setFilter(c.id)}>
+              {c.label}
+            </button>
+          ))}
         </div>
 
         {loadError ? (
-          <div className="rounded-[4px] border border-[color:var(--line)] px-6 py-10 text-center">
+          <div className="rounded-[6px] border border-[color:var(--line2)] px-6 py-10 text-center">
             <p className="text-[16px]">Mahsulotlar yuklanmadi.</p>
-            <p className="mt-1 text-[14px] text-[color:var(--fg2)]">
-              Internetni tekshirib, sahifani yangilang.
-            </p>
-            <button type="button" onClick={() => window.location.reload()} className="btn ghost sm mt-6">
+            <p className="mt-1 text-[14px] text-[color:var(--muted)]">Internetni tekshirib, sahifani yangilang.</p>
+            <button type="button" onClick={() => window.location.reload()} className="sbtn outline sm mt-6">
               Sahifani yangilash
             </button>
           </div>
@@ -202,20 +357,29 @@ export default function HomePage() {
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-[clamp(12px,1.6vw,24px)] gap-y-12" aria-label="Yuklanmoqda">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i}>
-                <div className="aspect-[3/4] rounded-[4px] bg-[rgba(241,241,239,0.06)] animate-pulse" />
-                <div className="mt-4 h-4 w-2/3 rounded bg-[rgba(241,241,239,0.06)]" />
+                <div className="aspect-[3/4] rounded-[6px] bg-[color:var(--sand)] animate-pulse" />
+                <div className="mt-4 h-4 w-2/3 rounded bg-[color:var(--sand)]" />
               </div>
             ))}
           </div>
-        ) : products.length === 0 ? (
-          <p className="text-[16px] text-[color:var(--fg2)]">Hozircha kiyimlar yo&apos;q. Tez orada qo&apos;shiladi.</p>
+        ) : visible.length === 0 ? (
+          <div className="py-16 text-center">
+            <p className="text-[16px]">Hech narsa topilmadi.</p>
+            <button type="button" className="sbtn outline sm mt-5" onClick={() => { setQuery(""); setFilter("all"); }}>
+              Filtrlarni tozalash
+            </button>
+          </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-[clamp(12px,1.6vw,24px)] gap-y-[clamp(36px,4vw,56px)]">
-            {products.map((product, i) => (
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-[clamp(12px,1.6vw,24px)] gap-y-[clamp(32px,4vw,52px)]">
+            {visible.map((product) => (
               <ProductCard
                 key={product.id}
                 product={product}
-                index={i}
+                category={categoryOf(product).label}
+                isNew={newIds.has(product.id)}
+                liked={liked.has(product.id)}
+                onLike={() => toggleLike(product.id)}
+                onAdd={() => addToBag(product)}
                 onTryOn={() => setSelectedProduct(product)}
               />
             ))}
@@ -223,16 +387,77 @@ export default function HomePage() {
         )}
       </section>
 
+      {/* ============ VIRTUAL FITTING BANNER ============ */}
+      <section id="qanday" className="fit-band px-site py-[clamp(64px,9vw,120px)] scroll-mt-16">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-20 items-start">
+          <div>
+            <span className="eyebrow light">Virtual kiyinish xonasi</span>
+            <h2 className="display text-[clamp(38px,5vw,76px)] leading-[0.98] mt-5">
+              Oynangiz —
+              <br />
+              <em className="italic">kamerangiz.</em>
+            </h2>
+          </div>
+          <ol className="grid gap-px sm:grid-cols-3 bg-white/15 rounded-[8px] overflow-hidden">
+            {STEPS.map((step, i) => (
+              <li key={step.title} className="bg-[color:var(--graphite)] p-6 md:p-7">
+                <span className="display italic text-[40px] leading-none text-white/55">{i + 1}</span>
+                <h3 className="mt-6 text-[18px] font-medium">{step.title}</h3>
+                <p className="mt-2 text-[14px] leading-[1.6] text-white/65">{step.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* ============ NEWSLETTER ============ */}
+      <section className="px-site py-[clamp(56px,8vw,100px)] bg-[color:var(--sand)]">
+        <div className="max-w-[640px] mx-auto text-center">
+          <h2 className="display text-[clamp(30px,3.4vw,48px)] leading-tight">Yangiliklardan birinchi bo&apos;lib xabardor bo&apos;ling</h2>
+          <p className="mt-3 text-[15px] text-[color:var(--muted)]">Yangi kolleksiyalar va maxsus takliflar haqida xat yuboramiz.</p>
+          {subscribed ? (
+            <p className="mt-8 text-[16px] font-medium">Rahmat! Siz obuna bo&apos;ldingiz.</p>
+          ) : (
+            <form onSubmit={onSubscribe} className="news">
+              <input type="email" required placeholder="Email manzilingiz" aria-label="Email manzil" />
+              <button type="submit" className="sbtn">Obuna bo&apos;lish</button>
+            </form>
+          )}
+        </div>
+      </section>
+
       {/* ============ FOOTER ============ */}
-      <footer className="bg-[color:var(--coal)] px-site pt-[clamp(56px,8vw,110px)] pb-8 overflow-hidden">
-        <p className="display text-[clamp(84px,19vw,300px)] leading-[0.8] text-center tracking-[-0.02em]">
-          Ur<em className="italic">ban</em>
-        </p>
-        <div className="mt-10 pt-6 border-t border-[color:var(--line)] flex flex-wrap justify-between gap-3 text-[13px] text-[color:var(--fg3)]">
-          <span>© 2026 Urban</span>
+      <footer className="shop-footer px-site pt-16 pb-8">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div>
+            <span className="logo !items-start">DECART<small>atelier</small></span>
+            <p className="mt-4 max-w-[300px] text-[14px] leading-[1.6] text-white/60">
+              Kiyimni sotib olishdan oldin o&apos;zingizda ko&apos;ring — real vaqtda, o&apos;z kamerangizda.
+            </p>
+          </div>
+          {FOOTER_COLS.map((col) => (
+            <div key={col.title}>
+              <h3 className="text-[12px] uppercase tracking-[0.16em] text-white/45">{col.title}</h3>
+              <ul className="mt-4 flex flex-col gap-2.5 text-[14px] text-white/80">
+                {col.links.map((l) => (
+                  <li key={l}><a href="#katalog" className="hover:text-white transition-colors">{l}</a></li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="mt-14 pt-6 border-t border-white/10 flex flex-wrap justify-between gap-3 text-[13px] text-white/45">
+          <span>© 2026 Decart atelier</span>
           <span>Virtual kiyib ko&apos;rish — Decart AI</span>
         </div>
       </footer>
+
+      {toast && (
+        <div className="toast" role="status">
+          <BagIcon />
+          {toast}
+        </div>
+      )}
 
       {selectedProduct && (
         <TryOnModal
@@ -247,39 +472,58 @@ export default function HomePage() {
 const STEPS = [
   {
     title: "Kiyimni tanlang",
-    text: "Katalogdagi yoki ilgichdagi istalgan buyumni bosing — kamera o'sha zahoti ochiladi.",
+    text: "Katalogdagi istalgan buyumni bosing — kamera o'sha zahoti ochiladi.",
   },
   {
     title: "Qolipga turing",
-    text: "Boshingiz va yelkalaringizni ekrandagi qolipga moslang. Tizim sizni o'zi sezadi va boshlaydi.",
+    text: "Boshingiz va yelkalaringizni ekrandagi qolipga moslang. Tizim sizni o'zi sezadi.",
   },
   {
     title: "Jonli ko'ring",
-    text: "Bir necha soniyada kiyim ustingizda paydo bo'ladi va harakatlaringizga ergashadi.",
+    text: "Bir necha soniyada kiyim ustingizda paydo bo'ladi va harakatingizga ergashadi.",
   },
 ];
 
-function Hook() {
-  return (
-    <svg className="hook" viewBox="0 0 34 46" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="hookMetal" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#6b6f76" />
-          <stop offset="0.45" stopColor="#e9eaec" />
-          <stop offset="1" stopColor="#7d8188" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M17 1.5c-4.6 0-7.4 3-7.4 6.6 0 3.4 2.6 5.6 5.6 6.2 1 .2 1.8 1 1.8 2V34"
-        stroke="url(#hookMetal)"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      <rect x="9" y="33" width="16" height="12" rx="2" fill="url(#hookMetal)" />
-      <rect x="9" y="40.5" width="16" height="1.2" fill="rgba(0,0,0,.25)" />
-    </svg>
-  );
-}
+const PERKS = [
+  {
+    id: "tryon",
+    title: "Virtual kiyib ko'rish",
+    text: "Kamerangizda, real vaqtda",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.6l1.4-2h7l1.4 2h1.6A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" /><circle cx="12" cy="13" r="3.6" /></svg>
+    ),
+  },
+  {
+    id: "delivery",
+    title: "Bepul yetkazib berish",
+    text: "$100 dan yuqori buyurtmalarga",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M2.5 6.5h11v9h-11zM13.5 9.5h4l3 3v3h-7" /><circle cx="6.5" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></svg>
+    ),
+  },
+  {
+    id: "returns",
+    title: "30 kun qaytarish",
+    text: "Mos kelmasa — almashtiramiz",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" /></svg>
+    ),
+  },
+  {
+    id: "payment",
+    title: "Xavfsiz to'lov",
+    text: "Karta yoki naqd pul",
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></svg>
+    ),
+  },
+];
+
+const FOOTER_COLS = [
+  { title: "Do'kon", links: ["Yangi kolleksiya", "Ustki kiyim", "Hudi va sviterlar", "Bosh kiyimlar"] },
+  { title: "Yordam", links: ["Yetkazib berish", "Qaytarish", "O'lcham jadvali", "Bog'lanish"] },
+  { title: "Kompaniya", links: ["Biz haqimizda", "Do'konlar", "Instagram", "Telegram"] },
+];
 
 function Arrow() {
   return (
@@ -289,10 +533,19 @@ function Arrow() {
   );
 }
 
-function Star() {
+function SearchIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 1.5c.6 5.6 4.9 9.9 10.5 10.5-5.6.6-9.9 4.9-10.5 10.5C11.4 16.9 7.1 12.6 1.5 12 7.1 11.4 11.4 7.1 12 1.5z" />
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+    </svg>
+  );
+}
+
+function MenuIcon({ open }: { open: boolean }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M3.5 7h17M3.5 12h17M3.5 17h17" />}
     </svg>
   );
 }

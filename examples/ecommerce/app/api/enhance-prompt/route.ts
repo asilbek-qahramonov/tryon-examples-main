@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getApiKey } from "@/lib/settings-store";
 
 const SYSTEM_PROMPT = `You write prompts for a virtual try-on model. You receive a reference clothing image, and optionally a camera frame showing the person.
 
@@ -31,7 +32,7 @@ interface ChatMessage {
 }
 
 export async function POST(req: NextRequest) {
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = getApiKey("openai");
   if (!apiKey) {
     return NextResponse.json(
       { error: "OPENAI_API_KEY not set" },

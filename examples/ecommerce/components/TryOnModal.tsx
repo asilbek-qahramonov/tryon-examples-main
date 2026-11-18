@@ -32,7 +32,16 @@ function friendlyError(message: string): string {
   if (/credit/i.test(message)) {
     return "Decart hisobida kredit tugagan. Hisobni to'ldiring va qayta urinib ko'ring.";
   }
+  if (isCameraBusy(message)) {
+    return "Kamera boshqa dasturda band.";
+  }
   return message;
+}
+
+// getUserMedia rejects with NotReadableError ("Device in use") when another
+// app or tab holds the camera — permission is fine in that case.
+function isCameraBusy(message: string): boolean {
+  return /in use|could not start|NotReadable/i.test(message);
 }
 
 export function TryOnModal({ product, onClose }: TryOnModalProps) {
@@ -244,8 +253,9 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
                 <div className="max-w-[340px]">
                   <p className="display text-[28px] leading-tight">Kamera ochilmadi</p>
                   <p className="mt-2 text-[14px] leading-[1.6] text-[color:var(--fg2)]">
-                    Manzil satridagi kamera belgisini bosib ruxsat bering, so&apos;ng
-                    oynani yopib, qayta oching.
+                    {isCameraBusy(camError)
+                      ? "Kamerani boshqa dastur yoki brauzer oynasi ishlatyapti. Uni yopib, bu oynani qayta oching."
+                      : "Manzil satridagi kamera belgisini bosib ruxsat bering, so'ng oynani yopib, qayta oching."}
                   </p>
                 </div>
               </div>

@@ -1,7 +1,10 @@
-// Server-only admin session helpers. The admin password lives in
-// ADMIN_PASSWORD (.env.local); the browser only gets an HMAC of it.
+// Server-only admin session helpers. The admin password is the one set in
+// the admin panel (a hash in data/settings.json), or ADMIN_PASSWORD from
+// .env.local until then. The browser only gets an HMAC keyed by it, so
+// changing the password signs out every other session.
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { getPasswordHash, verifyPasswordHash } from "./settings-store";
 
 export const ADMIN_COOKIE = "admin_session";
 const SESSION_MAX_AGE = 60 * 60 * 8; // 8 hours
@@ -17,18 +20,20 @@ function sha256(value: string): string {
 }
 
 function sessionToken(): string | null {
-  const password = process.env.ADMIN_PASSWORD;
-  if (!password) return null;
-  return createHmac("sha256", password)
+  const secret = getPasswordHash() ?? process.env.ADMIN_PASSWORD;
+  if (!secret) return null;
+  return createHmac("sha256", secret)
     .update("tryon-admin-session-v1")
     .digest("hex");
 }
 
 export function isAdminConfigured(): boolean {
-  return Boolean(process.env.ADMIN_PASSWORD);
+  return Boolean(getPasswordHash() || process.env.ADMIN_PASSWORD);
 }
 
 export function checkPassword(candidate: string): boolean {
+  const hash = getPasswordHash();
+  if (hash) return verifyPasswordHash(candidate, hash);
   const real = process.env.ADMIN_PASSWORD;
   if (!real) return false;
   // Hash both so the comparison is constant-length and constant-time.
