@@ -171,129 +171,227 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
     phase === "live" || framing.hint === "hold" || framing.hint === "ready";
   const showRemote = phase === "live" && remoteReady;
 
+  // Close on Escape and keep the page behind from scrolling.
+  const closeRef = useRef(handleClose);
+  closeRef.current = handleClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  const liveNow = showRemote && status === "generating";
+  const currentStep = !stream ? 1 : phase === "align" ? 2 : 3;
+  const stepClass = (n: number) => {
+    if (n < currentStep || (n === 3 && liveNow)) return "step done";
+    if (n === currentStep) return "step on";
+    return "step";
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 sm:p-8">
-      <div className="relative w-full max-w-5xl max-h-full bg-white rounded-2xl overflow-hidden shadow-2xl flex flex-col">
-        <div className="flex items-center justify-between p-4 border-b border-gray-100">
-          <div className="min-w-0">
-            <h2 className="font-semibold text-lg truncate">Try On: {product.name}</h2>
-            <p className="text-sm text-gray-500">{statusLabel}</p>
+    <div
+      className="tm-back fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,11,13,0.78)] backdrop-blur-md p-0 sm:p-6 lg:p-10"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Kiyib ko'rish: ${product.name}`}
+    >
+      <div className="tm-panel relative w-full max-w-6xl h-full sm:h-auto max-h-full overflow-y-auto sm:rounded-[18px] bg-[color:var(--graphite)] text-[color:var(--fg)] shadow-[0_40px_80px_-20px_rgba(0,0,0,0.7)] ring-1 ring-[color:var(--line)] grid content-start lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* ---------- stage ---------- */}
+        <div className="relative bg-black sm:rounded-tl-[18px] lg:rounded-l-[18px] overflow-hidden">
+          <div className="relative w-full aspect-[4/3] overflow-hidden">
+            {/* The person's own camera: visible while aligning and connecting. */}
+            <video
+              ref={setLocalVideo}
+              autoPlay
+              playsInline
+              muted
+              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
+                showRemote ? "opacity-0" : "opacity-100"
+              }`}
+              style={{ transform: "scaleX(-1)" }}
+            />
+            {/* Decart output: fades in once frames actually arrive. */}
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              muted
+              onPlaying={() => setRemoteReady(true)}
+              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
+                showRemote ? "opacity-100" : "opacity-0"
+              }`}
+              style={{ transform: "scaleX(-1)" }}
+            />
+
+            {!stream && !camError && (
+              <div className="absolute inset-0 grid place-items-center">
+                <div className="flex items-center gap-3 text-[14px] text-[color:var(--fg2)]">
+                  <span className="spin" />
+                  Kamera ochilmoqda…
+                </div>
+              </div>
+            )}
+
+            {camError && (
+              <div className="absolute inset-0 grid place-items-center p-8 text-center">
+                <div className="max-w-[340px]">
+                  <p className="display text-[28px] leading-tight">Kamera ochilmadi</p>
+                  <p className="mt-2 text-[14px] leading-[1.6] text-[color:var(--fg2)]">
+                    Manzil satridagi kamera belgisini bosib ruxsat bering, so&apos;ng
+                    oynani yopib, qayta oching.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {!showRemote && stream && (
+              <FramingGuide active={inTemplate} progress={phase === "live" ? 1 : framing.progress} />
+            )}
+
+            {!showRemote && stream && (
+              <div className="absolute inset-x-0 bottom-0 px-5 pb-5 pt-16 flex flex-col items-center gap-3 bg-gradient-to-t from-black/75 via-black/30 to-transparent">
+                {phase === "live" && !failed && (
+                  <div className="flex items-center gap-3 rounded-full bg-black/45 px-4 py-2 text-white text-[14px]">
+                    <span className="spin" />
+                    Kiyim kiydirilmoqda, bir necha soniya…
+                  </div>
+                )}
+                {phase === "align" && (
+                  <>
+                    <p className="display text-white text-[clamp(20px,2.4vw,28px)] leading-tight text-center drop-shadow">
+                      {framing.failed
+                        ? "Yelkalaringiz qolipga tushadigan qilib turing"
+                        : HINTS[framing.hint]}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setPhase("live")}
+                      className={
+                        framing.failed
+                          ? "btn sm"
+                          : "text-[13px] text-white/75 hover:text-white underline underline-offset-4 decoration-white/40"
+                      }
+                    >
+                      {framing.failed ? "Boshlash" : "Hozir boshlash"}
+                    </button>
+                  </>
+                )}
+                {failed && (
+                  <button type="button" onClick={handleRetry} className="btn sm">
+                    Qayta urinish
+                  </button>
+                )}
+              </div>
+            )}
+
+            {liveNow && (
+              <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-black/55 text-white text-[12px] font-medium tracking-[0.12em] uppercase px-3.5 py-2">
+                <span className="live-dot" />
+                Jonli
+              </div>
+            )}
           </div>
+        </div>
+
+        {/* ---------- side panel ---------- */}
+        <aside className="relative flex flex-col p-6 lg:p-7 lg:border-l border-[color:var(--line)]">
           <button
+            type="button"
             onClick={handleClose}
             aria-label="Yopish"
-            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors text-gray-500 shrink-0"
+            className="absolute top-4 right-4 w-10 h-10 grid place-items-center rounded-full text-[color:var(--fg2)] hover:text-[color:var(--fg)] hover:bg-white/10 transition-colors"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
               <path d="M18 6L6 18M6 6l12 12" />
             </svg>
           </button>
-        </div>
 
-        <div className="relative flex-1 min-h-0 aspect-[4/3] bg-gray-900 overflow-hidden">
-          {/* The person's own camera: visible while aligning and connecting. */}
-          <video
-            ref={setLocalVideo}
-            autoPlay
-            playsInline
-            muted
-            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
-              showRemote ? "opacity-0" : "opacity-100"
-            }`}
-            style={{ transform: "scaleX(-1)" }}
-          />
-          {/* Decart output: fades in once frames actually arrive. */}
-          <video
-            ref={remoteVideoRef}
-            autoPlay
-            playsInline
-            muted
-            onPlaying={() => setRemoteReady(true)}
-            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
-              showRemote ? "opacity-100" : "opacity-0"
-            }`}
-            style={{ transform: "scaleX(-1)" }}
-          />
-
-          {!showRemote && stream && (
-            <FramingGuide active={inTemplate} progress={phase === "live" ? 1 : framing.progress} />
-          )}
-
-          {!showRemote && stream && (
-            <div className="absolute inset-x-0 bottom-0 p-4 flex flex-col items-center gap-3 bg-gradient-to-t from-black/70 to-transparent">
-              {phase === "live" && !failed && (
-                <div className="flex items-center gap-2 text-white text-sm">
-                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                  Kiyim kiydirilmoqda, bir necha soniya…
-                </div>
-              )}
-              {phase === "align" && (
-                <>
-                  <p className="text-white text-base font-medium text-center drop-shadow">
-                    {framing.failed
-                      ? "Yelkalaringiz qolipga tushadigan qilib turing"
-                      : HINTS[framing.hint]}
-                  </p>
-                  <button
-                    onClick={() => setPhase("live")}
-                    className={
-                      framing.failed
-                        ? "px-5 py-2.5 bg-white text-gray-900 rounded-lg text-sm font-medium"
-                        : "text-xs text-white/70 hover:text-white underline underline-offset-2"
-                    }
-                  >
-                    {framing.failed ? "Boshlash" : "Hozir boshlash"}
-                  </button>
-                </>
-              )}
-              {failed && (
-                <button
-                  onClick={handleRetry}
-                  className="px-5 py-2.5 bg-white text-gray-900 rounded-lg text-sm font-medium"
-                >
-                  Qayta urinish
-                </button>
-              )}
+          <div className="flex gap-4 items-start pr-10">
+            <div className="relative w-[72px] shrink-0 aspect-[3/4] rounded-[3px] overflow-hidden bg-[color:var(--mist)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={product.image} alt="" className="absolute inset-0 w-full h-full object-cover mix-blend-multiply" />
             </div>
-          )}
-
-          {showRemote && status === "generating" && (
-            <div className="absolute top-3 right-3 flex items-center gap-2 bg-green-500/90 text-white text-xs font-medium px-3 py-1.5 rounded-full">
-              <span className="w-2 h-2 bg-white rounded-full animate-pulse" />
-              Live
+            <div className="min-w-0">
+              <h2 className="display text-[26px] leading-[1.05] break-words">{product.name}</h2>
+              <p className="mt-1.5 tnum text-[15px] text-[color:var(--fg2)]">${product.price}</p>
             </div>
-          )}
-        </div>
+          </div>
 
-        <div className="p-4 border-t border-gray-100">
-          <button
-            onClick={() => setShowPrompt(!showPrompt)}
-            className="text-sm text-gray-500 hover:text-gray-700 transition-colors"
+          <p
+            className={`mt-6 flex items-center gap-2.5 text-[14px] ${
+              error ? "text-[color:var(--danger)]" : "text-[color:var(--fg)]"
+            }`}
+            aria-live="polite"
           >
-            {showPrompt ? "Hide prompt" : "Show prompt"}
-          </button>
-          {showPrompt && (
-            <div className="mt-2 flex gap-2">
-              <input
-                type="text"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handlePromptSubmit()}
-                className="flex-1 min-w-0 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-black/10"
-              />
-              <button
-                onClick={handlePromptSubmit}
-                className="text-sm px-4 py-2 bg-black text-white rounded-lg hover:bg-gray-800 transition-colors"
-              >
-                Apply
-              </button>
+            {liveNow ? (
+              <span className="live-dot shrink-0" />
+            ) : (
+              <span className="w-[7px] h-[7px] rounded-full bg-[color:var(--fg3)] shrink-0" />
+            )}
+            {statusLabel}
+          </p>
+
+          <ol className="mt-6 pt-6 border-t border-[color:var(--line)] flex flex-col gap-3.5">
+            <li className={stepClass(1)}><i>1</i>Kamera</li>
+            <li className={stepClass(2)}><i>2</i>Qolipga turish</li>
+            <li className={stepClass(3)}><i>3</i>Jonli kiyib ko&apos;rish</li>
+          </ol>
+
+          {error && (
+            <div className="mt-6 rounded-[12px] bg-[rgba(224,120,109,0.12)] ring-1 ring-[rgba(224,120,109,0.35)] px-4 py-3 text-[14px] leading-[1.55] text-[#f3c3bd]">
+              {friendlyError(error)}
             </div>
           )}
-        </div>
 
-        {error && (
-          <div className="p-4 bg-red-50 text-red-700 text-sm">{friendlyError(error)}</div>
-        )}
+          <div className="mt-auto pt-8">
+            <button
+              type="button"
+              onClick={() => setShowPrompt(!showPrompt)}
+              className="flex items-center gap-2 text-[13px] text-[color:var(--fg2)] hover:text-[color:var(--fg)] transition-colors"
+              aria-expanded={showPrompt}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+                className={`transition-transform duration-300 ${showPrompt ? "rotate-90" : ""}`}
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+              {showPrompt ? "Promptni yashirish" : "Promptni ko'rsatish"}
+            </button>
+            {showPrompt && (
+              <div className="mt-3 flex flex-col gap-2">
+                <textarea
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handlePromptSubmit();
+                    }
+                  }}
+                  rows={3}
+                  className="field resize-none leading-[1.5]"
+                />
+                <button type="button" onClick={handlePromptSubmit} className="btn sm self-start">
+                  Qo&apos;llash
+                </button>
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
     </div>
   );
@@ -304,7 +402,7 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
  * match the checks in usePoseFraming (centered, shoulders ~20–55% of width).
  */
 function FramingGuide({ active, progress }: { active: boolean; progress: number }) {
-  const color = active ? "#22c55e" : "rgba(255,255,255,0.85)";
+  const color = active ? "#8fd6a9" : "rgba(241,241,239,0.85)";
   return (
     <svg
       className="absolute inset-0 w-full h-full pointer-events-none"
@@ -332,7 +430,7 @@ function FramingGuide({ active, progress }: { active: boolean; progress: number 
         strokeDasharray={active ? undefined : "8 6"}
       />
       {progress > 0 && progress < 1 && (
-        <rect x="150" y="14" width={100 * progress} height="4" rx="2" fill="#22c55e" />
+        <rect x="150" y="14" width={100 * progress} height="4" rx="2" fill="#8fd6a9" />
       )}
     </svg>
   );

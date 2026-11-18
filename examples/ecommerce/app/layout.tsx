@@ -13,7 +13,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="uz">
       <body className="antialiased bg-neutral-50 text-neutral-900">
         {children}
       </body>

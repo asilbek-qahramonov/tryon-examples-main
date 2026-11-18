@@ -1,9 +1,214 @@
 @import "tailwindcss";
 
+/* Bodoni Moda + Jost (SIL Open Font License), self-hosted from /public/fonts */
+@font-face{font-family:"Bodoni Moda";font-style:normal;font-display:swap;font-weight:400 900;src:url(/fonts/bodoni-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Bodoni Moda";font-style:normal;font-display:swap;font-weight:400 900;src:url(/fonts/bodoni-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Bodoni Moda";font-style:italic;font-display:swap;font-weight:400 900;src:url(/fonts/bodoni-italic-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Bodoni Moda";font-style:italic;font-display:swap;font-weight:400 900;src:url(/fonts/bodoni-italic-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Jost";font-style:normal;font-display:swap;font-weight:100 900;src:url(/fonts/jost-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Jost";font-style:normal;font-display:swap;font-weight:100 900;src:url(/fonts/jost-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
 @theme inline {
   --font-sans: "Helvetica Neue", "Arial", system-ui, sans-serif;
+  --font-display: "Bodoni Moda", "Didot", "Bodoni 72", Georgia, serif;
+  --font-body: "Jost", "Futura", "Avenir Next", system-ui, sans-serif;
 }
 
 button {
   cursor: pointer;
+}
+
+/* =====================================================================
+   Storefront world: graphite and mist acts, a metal rail carries the
+   clothes, Didone italics give the voice. Scoped to .store so the admin
+   panel keeps its own look.
+   ===================================================================== */
+.store {
+  --graphite: #1d1f23;
+  --coal: #141518;
+  --steel: #5a5f67;
+  --steel2: #40444b;
+  --mist: #e4e5e7;
+  --chalk: #f2f2f1;
+  --ink: #131416;
+  --silver: #a5a9b0;
+  --fg: #f1f1ef;
+  --fg2: rgba(241, 241, 239, 0.7);
+  --fg3: rgba(241, 241, 239, 0.52);
+  --line: rgba(241, 241, 239, 0.14);
+  --ink2: rgba(19, 20, 22, 0.7);
+  --iline: rgba(19, 20, 22, 0.14);
+  --live: #8fd6a9;
+  --danger: #e0786d;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --pad: clamp(18px, 3.9vw, 56px);
+
+  font-family: var(--font-body);
+  background: var(--graphite);
+  color: var(--fg);
+  min-height: 100vh;
+  overflow-x: clip;
+}
+.store ::selection { background: var(--silver); color: var(--ink); }
+.store :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+html:has(.store) { background: #1d1f23; scrollbar-color: #5a5f67 #141518; scroll-behavior: smooth; }
+html:has(.store)::-webkit-scrollbar { width: 10px; }
+html:has(.store)::-webkit-scrollbar-track { background: #141518; }
+html:has(.store)::-webkit-scrollbar-thumb { background: #40444b; border-radius: 5px; border: 2px solid #141518; }
+
+/* film grain over the whole storefront */
+.store::after {
+  content: ""; position: fixed; inset: 0; z-index: 80; pointer-events: none; opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.store .px-site { padding-left: var(--pad); padding-right: var(--pad); }
+.store .display { font-family: var(--font-display); font-weight: 400; font-optical-sizing: auto; letter-spacing: -0.01em; text-wrap: balance; }
+.store .tnum { font-variant-numeric: tabular-nums; }
+
+/* ---------- buttons ---------- */
+.store .btn {
+  display: inline-flex; align-items: center; gap: 12px; height: 52px; padding: 0 26px;
+  border-radius: 999px; font-size: 14px; font-weight: 500; letter-spacing: 0.01em;
+  background: var(--fg); color: var(--ink); transition: background-color 0.3s, color 0.3s, transform 0.3s var(--ease);
+}
+.store .btn:hover { background: #fff; }
+.store .btn svg { width: 16px; height: 16px; transition: transform 0.5s var(--ease); }
+.store .btn:hover svg { transform: translateX(4px); }
+.store .btn.ghost { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
+.store .btn.ghost:hover { background: rgba(241, 241, 239, 0.08); }
+.store .btn.dark { background: var(--ink); color: var(--chalk); }
+.store .btn.dark:hover { background: #2a2c31; }
+.store .btn.sm { height: 42px; padding: 0 18px; font-size: 13px; gap: 9px; }
+
+/* ---------- header ---------- */
+.store .nav a { position: relative; opacity: 0.72; transition: opacity 0.3s; }
+.store .nav a:hover { opacity: 1; }
+.store .nav a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 1px; background: currentColor;
+  transform: scaleX(0); transform-origin: right; transition: transform 0.55s var(--ease);
+}
+.store .nav a:hover::after { transform: scaleX(1); transform-origin: left; }
+.store .pill-cta {
+  display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 16px; border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(241, 241, 239, 0.55); font-size: 14px; font-weight: 500;
+  transition: background-color 0.3s, color 0.3s;
+}
+.store .pill-cta:hover { background: var(--fg); color: var(--ink); }
+.store .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 0 rgba(143, 214, 169, 0.6); animation: livepulse 2.4s var(--ease) infinite; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(143, 214, 169, 0.55); } 70%, 100% { box-shadow: 0 0 0 8px rgba(143, 214, 169, 0); } }
+
+/* ---------- hero stage ---------- */
+.store .stage {
+  position: relative; min-height: max(640px, 100svh); display: flex; flex-direction: column; overflow: hidden;
+  background: radial-gradient(ellipse 85% 70% at 50% 30%, var(--steel) 0%, var(--steel2) 46%, var(--graphite) 100%);
+}
+.store .stage::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 60% 26% at 50% 66%, rgba(0, 0, 0, 0.22), transparent 70%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.2), transparent 22%, transparent 70%, rgba(0, 0, 0, 0.3));
+}
+.store .bigword {
+  position: absolute; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none; white-space: nowrap;
+  font-family: var(--font-display); font-style: italic; font-size: clamp(150px, 28vw, 470px); line-height: 0.85;
+  color: rgba(241, 241, 239, 0.045); letter-spacing: -0.02em; user-select: none;
+}
+
+.store .rail-zone { position: relative; margin-top: clamp(18px, 4vh, 44px); }
+.store .rail {
+  position: absolute; left: 0; right: 0; top: 0; height: 4px; border-radius: 3px; z-index: 3;
+  background: linear-gradient(180deg, #e9eaec 0%, #9fa2a7 40%, #55585e 75%, #2b2d31 100%);
+  box-shadow: 0 6px 10px -4px rgba(0, 0, 0, 0.6);
+}
+.store .rail::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(255, 255, 255, 0.75); }
+.store .rail-floor {
+  position: absolute; left: 14%; right: 14%; bottom: -10px; height: 60px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.45), transparent); filter: blur(14px);
+}
+.store .rail-items {
+  position: relative; z-index: 4; display: flex; padding-top: 2px; padding-bottom: 28px; justify-content: safe center; align-items: flex-start;
+  gap: clamp(10px, 1.5vw, 26px); padding-left: var(--pad); padding-right: var(--pad); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
+}
+.store .rail-items::-webkit-scrollbar { display: none; }
+
+.store .hang {
+  --w: clamp(128px, 13.4vw, 210px);
+  position: relative; flex: 0 0 var(--w); width: var(--w); scroll-snap-align: center;
+  transform-origin: 50% 0; animation: drop 1.3s var(--ease) both, sway var(--sd, 7s) ease-in-out 1.3s infinite alternate;
+  animation-delay: var(--dd, 0s), calc(var(--dd, 0s) + 1.3s);
+  text-align: left;
+}
+.store .hang:nth-child(even) { --sd: 8.5s; }
+.store .hang:nth-child(3n) { --sd: 6.2s; }
+@keyframes drop { from { transform: translateY(-46px) rotate(-2deg); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes sway { from { transform: rotate(-0.9deg); } to { transform: rotate(0.9deg); } }
+.store .hang .hook { display: block; width: 34px; height: 46px; margin: 0 auto -3px; position: relative; z-index: 2; }
+.store .hang .print {
+  position: relative; aspect-ratio: 3 / 4; background: var(--mist); border-radius: 3px; overflow: hidden;
+  box-shadow: 0 26px 30px -14px rgba(0, 0, 0, 0.55), 0 6px 10px -4px rgba(0, 0, 0, 0.35);
+  transition: transform 0.6s var(--ease), box-shadow 0.6s var(--ease);
+}
+.store .hang .print img { mix-blend-mode: multiply; transition: transform 0.9s var(--ease); }
+.store .hang:hover .print, .store .hang:focus-visible .print { transform: translateY(6px); box-shadow: 0 34px 40px -16px rgba(0, 0, 0, 0.6), 0 6px 10px -4px rgba(0, 0, 0, 0.35); }
+.store .hang:hover .print img { transform: scale(1.05); }
+.store .hang .tip {
+  margin-top: 16px; text-align: center; opacity: 0; transform: translateY(6px);
+  transition: opacity 0.45s var(--ease), transform 0.45s var(--ease);
+}
+.store .hang:hover .tip, .store .hang:focus-visible .tip { opacity: 1; transform: none; }
+.store .hang.ghost-hang .print { background: rgba(241, 241, 239, 0.06); box-shadow: none; animation: shimmer 1.6s ease-in-out infinite; }
+@keyframes shimmer { 50% { background: rgba(241, 241, 239, 0.11); } }
+
+/* ---------- marquee ---------- */
+.store .marq { overflow: hidden; background: var(--mist); color: var(--ink); border-bottom: 1px solid var(--iline); }
+.store .marq-track { display: flex; width: max-content; align-items: center; gap: 0; padding: 22px 0; animation: marq 38s linear infinite; }
+.store .marq-track span { font-family: var(--font-display); font-size: clamp(34px, 5vw, 72px); line-height: 1; white-space: nowrap; }
+.store .marq-track span.i { font-style: italic; }
+.store .marq-track svg { width: 22px; height: 22px; flex: none; }
+@keyframes marq { to { transform: translateX(-50%); } }
+
+/* ---------- product card ---------- */
+.store .card { display: block; width: 100%; text-align: left; color: inherit; }
+.store .card .tile {
+  position: relative; aspect-ratio: 3 / 4; background: var(--mist); border-radius: 4px; overflow: hidden;
+}
+.store .card .tile img { mix-blend-mode: multiply; transition: transform 1.1s var(--ease); }
+.store .card:hover .tile img { transform: scale(1.045); }
+.store .card .tile .try {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; height: 46px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 14px; font-weight: 500;
+  background: var(--ink); color: var(--chalk);
+  opacity: 0; transform: translateY(10px); transition: opacity 0.45s var(--ease), transform 0.45s var(--ease), background-color 0.3s;
+}
+.store .card:hover .tile .try, .store .card:focus-visible .tile .try { opacity: 1; transform: none; }
+.store .card .tile .try:hover { background: #000; }
+@media (hover: none) {
+  .store .card .tile .try { opacity: 1; transform: none; height: 40px; font-size: 13px; left: 8px; right: 8px; bottom: 8px; }
+  .store .hang .tip { opacity: 1; transform: none; }
+}
+.store .card .idx { position: absolute; top: 12px; left: 14px; font-size: 12px; letter-spacing: 0.14em; color: var(--ink2); }
+.store .card .name { transition: opacity 0.3s; }
+
+/* ---------- try-on modal ---------- */
+.store .tm-back { animation: fadein 0.4s var(--ease) both; }
+.store .tm-panel { animation: rise 0.6s var(--ease) both; }
+@keyframes fadein { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(24px) scale(0.985); } }
+.store .step { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--fg3); transition: color 0.4s; }
+.store .step i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; box-shadow: inset 0 0 0 1px var(--line); transition: background-color 0.4s, color 0.4s, box-shadow 0.4s; }
+.store .step.on { color: var(--fg); }
+.store .step.on i { box-shadow: inset 0 0 0 1px var(--fg); }
+.store .step.done { color: var(--fg2); }
+.store .step.done i { background: var(--live); color: var(--ink); box-shadow: none; }
+.store .field {
+  width: 100%; min-width: 0; font-size: 14px; color: var(--fg); background: rgba(241, 241, 239, 0.06);
+  border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; transition: border-color 0.3s, background-color 0.3s;
+}
+.store .field:focus { outline: none; border-color: rgba(241, 241, 239, 0.5); background: rgba(241, 241, 239, 0.09); }
+.store .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(241, 241, 239, 0.3); border-top-color: var(--fg); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .store *, .store *::before, .store *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  html:has(.store) { scroll-behavior: auto; }
 }
