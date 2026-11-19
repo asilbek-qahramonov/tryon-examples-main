@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useCallback, useState } from "react";
-import { Product } from "@/lib/products";
+import { GarmentZone, Product, garmentZone } from "@/lib/products";
 import { useCamera } from "@/hooks/useCamera";
 import { useDecartRealtime } from "@/hooks/useDecartRealtime";
 import { FramingHint, usePoseFraming } from "@/hooks/usePoseFraming";
@@ -24,6 +24,7 @@ const HINTS: Record<FramingHint, string> = {
   "move-center": "Qolipning o'rtasiga o'ting",
   "head-cut": "Boshingiz to'liq ko'rinsin",
   "show-shoulders": "Yelkalaringiz ko'rinsin",
+  "show-feet": "Oyog'ingiz ham ko'rinsin — orqaroq turing",
   hold: "Ajoyib! Qimirlamay turing…",
   ready: "Boshlanmoqda…",
 };
@@ -61,7 +62,27 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
   const garmentBlobRef = useRef<Blob | null>(null);
   const garmentPromiseRef = useRef<Promise<Blob> | null>(null);
 
-  const framing = usePoseFraming(localVideo, phase === "align" && !!stream);
+  const zone = garmentZone(product);
+  const framing = usePoseFraming(localVideo, phase === "align" && !!stream, zone);
+
+  // The stage takes the camera's own shape (landscape webcam or portrait
+  // phone), so nothing is cropped and the whole person stays visible.
+  const [videoAspect, setVideoAspect] = useState(4 / 3);
+  useEffect(() => {
+    if (!localVideo) return;
+    const update = () => {
+      if (localVideo.videoWidth && localVideo.videoHeight) {
+        setVideoAspect(localVideo.videoWidth / localVideo.videoHeight);
+      }
+    };
+    update();
+    localVideo.addEventListener("loadedmetadata", update);
+    localVideo.addEventListener("resize", update);
+    return () => {
+      localVideo.removeEventListener("loadedmetadata", update);
+      localVideo.removeEventListener("resize", update);
+    };
+  }, [localVideo]);
 
   // 1) Open the camera and preload the garment as soon as the modal opens.
   useEffect(() => {
@@ -214,14 +235,20 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
       <div className="tm-panel relative w-full max-w-6xl h-full sm:h-auto max-h-full overflow-y-auto sm:rounded-[18px] bg-[color:var(--graphite)] text-[color:var(--fg)] shadow-[0_40px_80px_-20px_rgba(0,0,0,0.7)] ring-1 ring-[color:var(--line)] grid content-start lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* ---------- stage ---------- */}
         <div className="relative bg-black sm:rounded-tl-[18px] lg:rounded-l-[18px] overflow-hidden">
-          <div className="relative w-full aspect-[4/3] overflow-hidden">
+          <div
+            className="relative mx-auto overflow-hidden"
+            style={{
+              aspectRatio: videoAspect,
+              width: `min(100%, calc((100dvh - 7rem) * ${videoAspect}))`,
+            }}
+          >
             {/* The person's own camera: visible while aligning and connecting. */}
             <video
               ref={setLocalVideo}
               autoPlay
               playsInline
               muted
-              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
+              className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-500 ${
                 showRemote ? "opacity-0" : "opacity-100"
               }`}
               style={{ transform: "scaleX(-1)" }}
@@ -233,7 +260,7 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
               playsInline
               muted
               onPlaying={() => setRemoteReady(true)}
-              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
+              className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-500 ${
                 showRemote ? "opacity-100" : "opacity-0"
               }`}
               style={{ transform: "scaleX(-1)" }}
@@ -262,7 +289,12 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
             )}
 
             {!showRemote && stream && (
-              <FramingGuide active={inTemplate} progress={phase === "live" ? 1 : framing.progress} />
+              <FramingGuide
+                active={inTemplate}
+                progress={phase === "live" ? 1 : framing.progress}
+                zone={zone}
+                aspect={videoAspect}
+              />
             )}
 
             {!showRemote && stream && (
@@ -277,7 +309,9 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
                   <>
                     <p className="display text-white text-[clamp(20px,2.4vw,28px)] leading-tight text-center drop-shadow">
                       {framing.failed
-                        ? "Yelkalaringiz qolipga tushadigan qilib turing"
+                        ? zone === "full"
+                          ? "Boshdan oyoqqacha qolipga tushadigan qilib turing"
+                          : "Yelkalaringiz qolipga tushadigan qilib turing"
                         : HINTS[framing.hint]}
                     </p>
                     <button
@@ -348,6 +382,13 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
             {statusLabel}
           </p>
 
+          {zone === "full" && (
+            <p className="mt-4 text-[13px] leading-[1.55] text-[color:var(--fg2)]">
+              Bu kiyim uchun butun bo&apos;yingiz — boshdan oyoqqacha — ko&apos;rinishi kerak.
+              Kameradan 2–3 metr uzoqlashing.
+            </p>
+          )}
+
           <ol className="mt-6 pt-6 border-t border-[color:var(--line)] flex flex-col gap-3.5">
             <li className={stepClass(1)}><i>1</i>Kamera</li>
             <li className={stepClass(2)}><i>2</i>Qolipga turish</li>
@@ -407,40 +448,65 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
   );
 }
 
+const STROKE = { fill: "none", strokeWidth: 2.5, vectorEffect: "non-scaling-stroke" } as const;
+
 /**
- * Head-and-shoulders silhouette the person lines up with. Its proportions
- * match the checks in usePoseFraming (centered, shoulders ~20–55% of width).
+ * Silhouette the person lines up with, drawn in the camera's own aspect.
+ * "upper": head and shoulders (proportions match the checks in usePoseFraming:
+ * centered, shoulders ~20–55% of width). "full": head to feet, for trousers
+ * and shoes (nose-to-ankle span at least 55% of height, feet in frame).
+ * Shapes are designed on a 400x300 board and scaled to the frame height.
  */
-function FramingGuide({ active, progress }: { active: boolean; progress: number }) {
+function FramingGuide({
+  active,
+  progress,
+  zone,
+  aspect,
+}: {
+  active: boolean;
+  progress: number;
+  zone: GarmentZone;
+  aspect: number;
+}) {
   const color = active ? "#8fd6a9" : "rgba(241,241,239,0.85)";
+  const dash = active ? undefined : "8 6";
+  const h = 400 / aspect;
+  const u = h / 300;
+  const place = `translate(200 0) scale(${u}) translate(-200 0)`;
+
+  const shapes =
+    zone === "full" ? (
+      <>
+        <ellipse cx="200" cy="40" rx="17" ry="21" />
+        <path d="M200 63 C214 63 222 70 244 77 C257 82 262 94 262 110 L259 158 L246 158 L241 122 L236 164 L232 278 L206 278 L202 176 L198 176 L194 278 L168 278 L164 164 L159 122 L154 158 L141 158 L138 110 C138 94 143 82 156 77 C178 70 186 63 200 63 Z" />
+      </>
+    ) : (
+      <>
+        <ellipse cx="200" cy="95" rx="42" ry="54" />
+        <path d="M70 300 C70 215 120 175 200 172 C280 175 330 215 330 300 Z" />
+      </>
+    );
+
   return (
     <svg
       className="absolute inset-0 w-full h-full pointer-events-none"
-      viewBox="0 0 400 300"
-      preserveAspectRatio="xMidYMid slice"
+      viewBox={`0 0 400 ${h}`}
+      preserveAspectRatio="xMidYMid meet"
       aria-hidden="true"
     >
       <defs>
         <mask id="guide-cutout">
-          <rect width="400" height="300" fill="white" />
-          <ellipse cx="200" cy="95" rx="42" ry="54" fill="black" />
-          <path d="M70 300 C70 215 120 175 200 172 C280 175 330 215 330 300 Z" fill="black" />
+          <rect width="400" height={h} fill="white" />
+          <g transform={place} fill="black">{shapes}</g>
         </mask>
       </defs>
       {/* Dim everything outside the template. */}
-      <rect width="400" height="300" fill="rgba(0,0,0,0.35)" mask="url(#guide-cutout)" />
-      <ellipse
-        cx="200" cy="95" rx="42" ry="54"
-        fill="none" stroke={color} strokeWidth="2.5"
-        strokeDasharray={active ? undefined : "8 6"}
-      />
-      <path
-        d="M70 300 C70 215 120 175 200 172 C280 175 330 215 330 300"
-        fill="none" stroke={color} strokeWidth="2.5"
-        strokeDasharray={active ? undefined : "8 6"}
-      />
+      <rect width="400" height={h} fill="rgba(0,0,0,0.35)" mask="url(#guide-cutout)" />
+      <g transform={place} stroke={color} strokeDasharray={dash} {...STROKE}>
+        {shapes}
+      </g>
       {progress > 0 && progress < 1 && (
-        <rect x="150" y="14" width={100 * progress} height="4" rx="2" fill="#8fd6a9" />
+        <rect x="150" y="6" width={100 * progress} height="4" rx="2" fill="#8fd6a9" />
       )}
     </svg>
   );

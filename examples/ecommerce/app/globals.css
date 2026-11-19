@@ -256,9 +256,7 @@ html:has(.shop)::-webkit-scrollbar-thumb { background: #c9c1b5; border-color: #f
 .shop .pcard-like.on svg { fill: currentColor; }
 .shop .pcard-actions {
   position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 8px;
-  opacity: 0; transform: translateY(10px); transition: opacity 0.4s var(--ease), transform 0.4s var(--ease);
 }
-.shop .pcard:hover .pcard-actions, .shop .pcard:focus-within .pcard-actions { opacity: 1; transform: none; }
 .shop .pcard-try {
   flex: 1; height: 44px; border-radius: 999px; display: flex; align-items: center; justify-content: center; gap: 8px;
   background: var(--ink); color: var(--paper); font-size: 13.5px; font-weight: 500; transition: background-color 0.25s;
@@ -267,7 +265,7 @@ html:has(.shop)::-webkit-scrollbar-thumb { background: #c9c1b5; border-color: #f
 .shop .pcard-add { width: 44px; height: 44px; flex: none; border-radius: 999px; background: #fff; display: grid; place-items: center; transition: background-color 0.25s; }
 .shop .pcard-add:hover { background: var(--sand); }
 @media (hover: none) {
-  .shop .pcard-actions { opacity: 1; transform: none; left: 8px; right: 8px; bottom: 8px; }
+  .shop .pcard-actions { left: 8px; right: 8px; bottom: 8px; }
   .shop .pcard-try { height: 38px; font-size: 12.5px; }
   .shop .pcard-add { width: 38px; height: 38px; }
   .shop .hero-tag { opacity: 1; transform: none; }
@@ -315,3 +313,42 @@ html:has(.shop)::-webkit-scrollbar-thumb { background: #c9c1b5; border-color: #f
   .store *, .store *::before, .store *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
   html:has(.store) { scroll-behavior: auto; }
 }
+
+/* ---------- drawer: bag + favourites ---------- */
+.shop .sbtn:disabled { opacity: 0.45; cursor: not-allowed; }
+.shop .sbtn:disabled:hover { background: var(--ink); }
+.shop .drawer-back {
+  position: fixed; inset: 0; z-index: 60; background: rgba(19, 20, 22, 0.42);
+  animation: fadein 0.3s var(--ease) both;
+}
+.shop .drawer {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(440px, 100%);
+  background: var(--paper); display: flex; flex-direction: column;
+  box-shadow: -24px 0 60px -20px rgba(0, 0, 0, 0.35);
+  animation: drawer-in 0.45s var(--ease) both;
+}
+@keyframes drawer-in { from { transform: translateX(100%); } to { transform: none; } }
+.shop .drawer-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 16px 14px 20px; border-bottom: 1px solid var(--line2);
+}
+.shop .drawer-tabs { display: flex; gap: 4px; }
+.shop .drawer-tabs button {
+  height: 38px; padding: 0 14px; border-radius: 999px; font-size: 14px; color: var(--muted);
+  display: flex; align-items: center; gap: 7px; transition: background-color 0.25s, color 0.25s;
+}
+.shop .drawer-tabs button span { font-size: 12px; opacity: 0.8; }
+.shop .drawer-tabs button:hover { color: var(--ink); }
+.shop .drawer-tabs button.on { background: var(--ink); color: var(--paper); }
+.shop .drawer-list { flex: 1; overflow-y: auto; padding: 4px 20px; }
+.shop .drawer-item { display: flex; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line2); }
+.shop .drawer-item:last-child { border-bottom: 0; }
+.shop .drawer-foot { padding: 18px 20px 20px; border-top: 1px solid var(--line2); background: #fff; }
+.shop .qty {
+  display: inline-flex; align-items: center; height: 34px; border: 1px solid var(--line2); border-radius: 999px; background: #fff;
+}
+.shop .qty button { width: 34px; height: 32px; font-size: 16px; border-radius: 999px; transition: background-color 0.2s; }
+.shop .qty button:hover:not(:disabled) { background: var(--sand); }
+.shop .qty button:disabled { opacity: 0.35; }
+.shop .qty span { min-width: 22px; text-align: center; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .shop .drawer, .shop .drawer-back { animation: none; } }

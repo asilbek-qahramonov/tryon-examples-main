@@ -1,14 +1,38 @@
 "use client";
 
-import { CSSProperties, FormEvent, useEffect, useMemo, useState } from "react";
+import { CSSProperties, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { Product } from "@/lib/products";
 import { DEFAULT_DELIVERY, DeliverySettings, deliveryLine } from "@/lib/settings";
 import { BagIcon, HeartIcon, ProductCard } from "@/components/ProductCard";
 import { TryOnModal } from "@/components/TryOnModal";
+import { Cart, DrawerView, ShopDrawer } from "@/components/ShopDrawer";
+
+// Favourites and bag live in this browser only (no accounts yet).
+const LIKED_KEY = "shop.liked.v1";
+const CART_KEY = "shop.cart.v1";
+
+function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJSON(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // private mode / storage blocked: keep working in memory
+  }
+}
 
 // Categories are derived from the product name so admin-added items still land somewhere.
 const CATEGORIES = [
+  { id: "oyoq", label: "Oyoq kiyim", match: /shoe|sneaker|trainer|boot|loafer|sandal|krossovka|krasofka|poyabzal|etik|tufli|botinka/i },
+  { id: "shim", label: "Shimlar", match: /pants|trousers|jeans|shorts|joggers|chinos|skirt|shim|jinsi|yubka/i },
   { id: "ustki", label: "Ustki kiyim", match: /jacket|blazer|bomber|coat|parka/i },
   { id: "hudi", label: "Hudi va sviterlar", match: /hoodie|crewneck|sweat|zip/i },
   { id: "futbolka", label: "Futbolka va polo", match: /t-shirt|tee|polo|shirt/i },
@@ -32,7 +56,9 @@ export default function HomePage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [liked, setLiked] = useState<Set<string>>(new Set());
-  const [bag, setBag] = useState(0);
+  const [cart, setCart] = useState<Cart>({});
+  const [stored, setStored] = useState(false);
+  const [drawer, setDrawer] = useState<DrawerView | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [subscribed, setSubscribed] = useState(false);
   const [delivery, setDelivery] = useState<DeliverySettings>(DEFAULT_DELIVERY);
@@ -64,6 +90,46 @@ export default function HomePage() {
       cancelled = true;
     };
   }, []);
+
+  // Restore favourites and bag after mount (localStorage is browser-only).
+  useEffect(() => {
+    const ids = loadJSON<unknown>(LIKED_KEY, []);
+    if (Array.isArray(ids)) setLiked(new Set(ids.filter((x): x is string => typeof x === "string")));
+    const c = loadJSON<unknown>(CART_KEY, {});
+    if (c && typeof c === "object" && !Array.isArray(c)) {
+      const clean: Cart = {};
+      for (const [id, q] of Object.entries(c as Record<string, unknown>)) {
+        if (typeof q === "number" && q > 0) clean[id] = Math.min(99, Math.floor(q));
+      }
+      setCart(clean);
+    }
+    setStored(true);
+  }, []);
+
+  useEffect(() => {
+    if (stored) saveJSON(LIKED_KEY, [...liked]);
+  }, [liked, stored]);
+
+  useEffect(() => {
+    if (stored) saveJSON(CART_KEY, cart);
+  }, [cart, stored]);
+
+  // Drop saved items whose product the admin has since deleted.
+  useEffect(() => {
+    if (!products || !stored) return;
+    const ids = new Set(products.map((p) => p.id));
+    setLiked((prev) => {
+      const next = new Set([...prev].filter((id) => ids.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+    setCart((prev) => {
+      const entries = Object.entries(prev).filter(([id]) => ids.has(id));
+      return entries.length === Object.keys(prev).length ? prev : Object.fromEntries(entries);
+    });
+  }, [products, stored]);
+
+  const bag = Object.values(cart).reduce((n, q) => n + q, 0);
+  const closeDrawer = useCallback(() => setDrawer(null), []);
 
   useEffect(() => {
     if (!toast) return;
@@ -122,8 +188,17 @@ export default function HomePage() {
   }
 
   function addToBag(product: Product) {
-    setBag((n) => n + 1);
+    setCart((prev) => ({ ...prev, [product.id]: Math.min(99, (prev[product.id] ?? 0) + 1) }));
     setToast(`${product.name} savatga qo'shildi`);
+  }
+
+  function setQty(id: string, qty: number) {
+    setCart((prev) => {
+      const next = { ...prev };
+      if (qty <= 0) delete next[id];
+      else next[id] = Math.min(99, qty);
+      return next;
+    });
   }
 
   function pickCategory(id: string) {
@@ -182,11 +257,11 @@ export default function HomePage() {
             <button type="button" className="icon-btn" onClick={() => setSearchOpen((v) => !v)} aria-label="Qidirish" aria-expanded={searchOpen}>
               <SearchIcon />
             </button>
-            <button type="button" className="icon-btn like-btn relative" aria-label={`Sevimlilar: ${liked.size}`}>
+            <button type="button" className="icon-btn like-btn relative" aria-label={`Sevimlilar: ${liked.size}`} onClick={() => setDrawer("liked")}>
               <HeartIcon />
               {liked.size > 0 && <span className="count">{liked.size}</span>}
             </button>
-            <button type="button" className="icon-btn relative" aria-label={`Savat: ${bag}`}>
+            <button type="button" className="icon-btn relative" aria-label={`Savat: ${bag}`} onClick={() => setDrawer("bag")}>
               <BagIcon />
               {bag > 0 && <span className="count">{bag}</span>}
             </button>
@@ -456,7 +531,26 @@ export default function HomePage() {
         <div className="toast" role="status">
           <BagIcon />
           {toast}
+          <button type="button" className="underline underline-offset-4 ml-1" onClick={() => { setToast(null); setDrawer("bag"); }}>
+            Savatni ko&apos;rish
+          </button>
         </div>
+      )}
+
+      {drawer && (
+        <ShopDrawer
+          view={drawer}
+          products={products ?? []}
+          liked={liked}
+          cart={cart}
+          delivery={delivery}
+          onView={setDrawer}
+          onClose={closeDrawer}
+          onToggleLike={toggleLike}
+          onAdd={addToBag}
+          onSetQty={setQty}
+          onTryOn={(p) => { setDrawer(null); setSelectedProduct(p); }}
+        />
       )}
 
       {selectedProduct && (

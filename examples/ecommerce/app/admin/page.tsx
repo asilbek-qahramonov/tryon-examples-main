@@ -605,7 +605,10 @@ function ProductForm({
       />
       <p className="text-xs text-neutral-400 mt-1">
         Ustki kiyim: &quot;Substitute the current top with …&quot;. Bosh kiyim:
-        &quot;Substitute the current headwear with …&quot;. Rang, mato va fasonni yozing.
+        &quot;Substitute the current headwear with …&quot;. Shim: &quot;Substitute the current
+        bottoms with …&quot;. Oyoq kiyim: &quot;Substitute the current shoes with …&quot;. Rang,
+        mato va fasonni yozing. Shim va oyoq kiyimda mijoz kamerada to&apos;liq bo&apos;yi bilan
+        ko&apos;rinishi so&apos;raladi.
       </p>
 
       {error && <p className="text-sm text-red-600 mt-3">{error}</p>}

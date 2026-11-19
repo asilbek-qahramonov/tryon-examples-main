@@ -8,6 +8,25 @@ export interface Product {
 
 export type ProductInput = Omit<Product, "id">;
 
+// Which part of the body the garment covers. "upper" items only need head and
+// shoulders in frame; "full" items (trousers, shoes, dresses) need the whole
+// body, feet included, so the try-on camera asks the person to step back.
+export type GarmentZone = "upper" | "full";
+
+const FULL_BODY_RE =
+  /\b(pants|trousers|jeans|shorts|skirt|leggings|joggers|chinos|bottoms?|dress|jumpsuit|overalls|suit|shoes?|sneakers?|trainers?|boots?|loafers?|sandals?|heels|footwear)\b|shim|jinsi|yubka|kostyum|krossovka|krasofka|poyabzal|oyoq ?kiyim|etik|tufli|shippak|botinka/i;
+
+// Prompts read "Substitute the current <target> with <new garment>"; the target
+// says what is being replaced. Descriptions after "with" are ignored, so a
+// blazer "worn over a dress shirt" stays upper-body.
+const TARGET_RE = /\bcurrent\s+(.+?)\s+with\b/i;
+
+export function garmentZone(product: Pick<Product, "name" | "prompt">): GarmentZone {
+  const target = product.prompt.match(TARGET_RE)?.[1];
+  const text = target ?? `${product.name} ${product.prompt}`;
+  return FULL_BODY_RE.test(text) ? "full" : "upper";
+}
+
 // Validation limits shared by the admin form (client) and the admin API (server).
 export const PRODUCT_LIMITS = {
   nameMax: 100,

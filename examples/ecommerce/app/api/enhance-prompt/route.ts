@@ -20,7 +20,7 @@ Step 3 - Choose the action:
   "Add [description of reference clothing] to the person's [body part]"
   Example: "Add a wide-brimmed natural straw hat with a chin strap to the person's head"
 
-Fallback: If no person frame is provided or the relevant body part is not visible, use "the current top" for upper-body items or "the current bottoms" for lower-body items.
+Fallback: If no person frame is provided or the relevant body part is not visible, use "the current top" for upper-body items, "the current bottoms" for lower-body items, or "the current shoes" for footwear.
 Example: "Substitute the current top with a navy cable-knit sweater with a crew neck"
 
 Keep the total prompt between 20-30 words. Include colors, textures, and patterns. Return only the final prompt, nothing else.`;

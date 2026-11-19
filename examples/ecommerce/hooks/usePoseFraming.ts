@@ -21,6 +21,10 @@ const HOLD_MS = 1200;
 const NOSE = 0;
 const L_SHOULDER = 11;
 const R_SHOULDER = 12;
+const L_HIP = 23;
+const R_HIP = 24;
+const L_ANKLE = 27;
+const R_ANKLE = 28;
 
 // Template geometry, in normalized video coordinates (0..1).
 // Matches the silhouette drawn by FramingGuide.
@@ -30,6 +34,14 @@ const CENTER_TOLERANCE = 0.13; // shoulder midpoint distance from x = 0.5
 const MIN_NOSE_Y = 0.06; // head not cut off at the top
 const MAX_SHOULDER_Y = 0.85; // shoulders not below the frame
 
+// Full-body template (trousers, shoes): head to feet must be in frame.
+// Matches the full-body silhouette drawn by FramingGuide.
+const FULL_MIN_HEIGHT = 0.55; // nose-to-ankle span; smaller -> too far
+const FULL_MAX_ANKLE_Y = 0.92; // ankles high enough that the shoes stay in frame
+const FULL_CENTER_TOLERANCE = 0.15; // hip midpoint distance from x = 0.5
+
+export type FramingZone = "upper" | "full";
+
 export type FramingHint =
   | "loading"
   | "no-person"
@@ -38,6 +50,7 @@ export type FramingHint =
   | "move-center"
   | "head-cut"
   | "show-shoulders"
+  | "show-feet"
   | "hold"
   | "ready";
 
@@ -45,8 +58,32 @@ function visible(p: NormalizedLandmark | undefined): p is NormalizedLandmark {
   return Boolean(p) && (p!.visibility ?? 1) > 0.5;
 }
 
-function evaluate(landmarks: NormalizedLandmark[] | undefined): FramingHint {
+function evaluateFull(landmarks: NormalizedLandmark[]): FramingHint {
+  const nose = landmarks[NOSE];
+  const la = landmarks[L_ANKLE];
+  const ra = landmarks[R_ANKLE];
+  const lh = landmarks[L_HIP];
+  const rh = landmarks[R_HIP];
+
+  if (!visible(nose)) return "no-person";
+  if (nose.y < MIN_NOSE_Y) return "head-cut";
+  if (!visible(la) || !visible(ra)) return "show-feet";
+  const ankleY = Math.max(la.y, ra.y);
+  if (ankleY > FULL_MAX_ANKLE_Y) return "show-feet";
+  if (ankleY - nose.y < FULL_MIN_HEIGHT) return "too-far";
+
+  const midX = visible(lh) && visible(rh) ? (lh.x + rh.x) / 2 : nose.x;
+  if (Math.abs(midX - 0.5) > FULL_CENTER_TOLERANCE) return "move-center";
+
+  return "hold";
+}
+
+function evaluate(
+  landmarks: NormalizedLandmark[] | undefined,
+  zone: FramingZone
+): FramingHint {
   if (!landmarks) return "no-person";
+  if (zone === "full") return evaluateFull(landmarks);
   const nose = landmarks[NOSE];
   const ls = landmarks[L_SHOULDER];
   const rs = landmarks[R_SHOULDER];
@@ -89,7 +126,8 @@ async function createLandmarker(): Promise<PoseLandmarker> {
  */
 export function usePoseFraming(
   video: HTMLVideoElement | null,
-  enabled: boolean
+  enabled: boolean,
+  zone: FramingZone = "upper"
 ) {
   const [hint, setHint] = useState<FramingHint>("loading");
   const [progress, setProgress] = useState(0); // 0..1 of HOLD_MS
@@ -149,7 +187,7 @@ export function usePoseFraming(
 
       let result: FramingHint;
       try {
-        result = evaluate(lm.detectForVideo(video, ts).landmarks[0]);
+        result = evaluate(lm.detectForVideo(video, ts).landmarks[0], zone);
       } catch (err) {
         console.error("Pose detection failed:", err);
         stopped = true;
@@ -182,7 +220,7 @@ export function usePoseFraming(
       stopped = true;
       cancelAnimationFrame(raf);
     };
-  }, [enabled, modelReady, video]);
+  }, [enabled, modelReady, video, zone]);
 
   return { hint, progress, aligned, failed, modelReady };
 }
