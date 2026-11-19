@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Image from "next/image";
 import { Product } from "@/lib/products";
-import { DeliverySettings } from "@/lib/settings";
+import { DeliverySettings, deliveryFee } from "@/lib/settings";
+import { ORDER_LIMITS, Order, formatMoney, normalizePhone } from "@/lib/orders";
 
 export type DrawerView = "liked" | "bag";
 export type Cart = Record<string, number>; // product id -> quantity
@@ -20,12 +21,30 @@ interface ShopDrawerProps {
   onAdd: (product: Product) => void;
   onSetQty: (id: string, qty: number) => void;
   onTryOn: (product: Product) => void;
+  onOrdered: () => void;
 }
 
-export function deliveryFee(subtotal: number, d: DeliverySettings): number {
-  if (!d.enabled || subtotal === 0) return 0;
-  if (d.freeFrom > 0 && subtotal >= d.freeFrom) return 0;
-  return d.price;
+type BagStep = "cart" | "checkout" | "done";
+
+// The shopper's contact details are remembered in this browser for next time.
+const CUSTOMER_KEY = "shop.customer.v1";
+const EMPTY_CUSTOMER = { name: "", phone: "", address: "", comment: "" };
+
+function loadCustomer(): typeof EMPTY_CUSTOMER {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CUSTOMER_KEY) ?? "null");
+    if (raw && typeof raw === "object") {
+      return {
+        name: typeof raw.name === "string" ? raw.name : "",
+        phone: typeof raw.phone === "string" ? raw.phone : "",
+        address: typeof raw.address === "string" ? raw.address : "",
+        comment: "",
+      };
+    }
+  } catch {
+    // storage blocked
+  }
+  return EMPTY_CUSTOMER;
 }
 
 const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
@@ -42,7 +61,17 @@ export function ShopDrawer({
   onAdd,
   onSetQty,
   onTryOn,
+  onOrdered,
 }: ShopDrawerProps) {
+  const [step, setStep] = useState<BagStep>("cart");
+  const [customer, setCustomer] = useState(EMPTY_CUSTOMER);
+  const [sending, setSending] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<Pick<Order, "number" | "total"> | null>(null);
+
+  useEffect(() => {
+    setCustomer(loadCustomer());
+  }, []);
   // Close on Escape; keep the page behind from scrolling.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,6 +96,49 @@ export function ShopDrawer({
   const subtotal = bagItems.reduce((n, x) => n + x.product.price * x.qty, 0);
   const fee = deliveryFee(subtotal, delivery);
   const toFree = delivery.enabled && delivery.freeFrom > 0 ? delivery.freeFrom - subtotal : 0;
+
+  async function placeOrder(e: FormEvent) {
+    e.preventDefault();
+    setOrderError(null);
+    if (customer.name.trim().length < ORDER_LIMITS.nameMin) return setOrderError("Ismingizni yozing");
+    if (!normalizePhone(customer.phone)) return setOrderError("Telefon raqamini to'g'ri yozing, masalan +998 90 123 45 67");
+    if (delivery.enabled && !customer.address.trim()) return setOrderError("Yetkazib berish manzilini yozing");
+
+    setSending(true);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer,
+          items: bagItems.map(({ product, qty }) => ({ productId: product.id, qty })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setOrderError(typeof data.error === "string" ? data.error : "Buyurtma yuborilmadi. Qayta urinib ko'ring");
+        return;
+      }
+      try {
+        const { name, phone, address } = customer;
+        localStorage.setItem(CUSTOMER_KEY, JSON.stringify({ name, phone, address }));
+      } catch {
+        // storage blocked
+      }
+      setPlaced(data.order);
+      setStep("done");
+      onOrdered();
+    } catch {
+      setOrderError("Internet bilan muammo. Qayta urinib ko'ring");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const field = (key: keyof typeof EMPTY_CUSTOMER) => ({
+    value: customer[key],
+    onChange: (e: { target: { value: string } }) => setCustomer((c) => ({ ...c, [key]: e.target.value })),
+  });
 
   return (
     <div className="drawer-back" onClick={onClose}>
@@ -93,7 +165,76 @@ export function ShopDrawer({
           </button>
         </header>
 
-        {view === "bag" ? (
+        {view === "bag" && step === "done" && placed ? (
+          <div className="flex-1 grid place-items-center px-8 text-center">
+            <div>
+              <span className="mx-auto grid place-items-center w-14 h-14 rounded-full bg-[color:var(--ink)] text-[color:var(--paper)]" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              </span>
+              <p className="display text-[30px] leading-tight mt-5">Rahmat!</p>
+              <p className="mt-2 text-[15px]">
+                Buyurtmangiz qabul qilindi: <b className="tnum">#{placed.number}</b>
+              </p>
+              <p className="mt-1 text-[14px] text-[color:var(--muted)]">
+                Jami <span className="tnum">{formatMoney(placed.total)}</span>, yetkazib berilganda to&apos;lanadi.
+                Tez orada siz bilan telefon orqali bog&apos;lanamiz.
+              </p>
+              <button type="button" className="sbtn sm mt-6" onClick={() => { setStep("cart"); setPlaced(null); onClose(); }}>
+                Xaridni davom ettirish
+              </button>
+            </div>
+          </div>
+        ) : view === "bag" && step === "checkout" && bagItems.length > 0 ? (
+          <form onSubmit={placeOrder} className="flex-1 flex flex-col min-h-0">
+            <div className="flex-1 overflow-y-auto px-5 py-5">
+              <button type="button" className="text-[13px] text-[color:var(--muted)] hover:text-[color:var(--ink)]" onClick={() => { setStep("cart"); setOrderError(null); }}>
+                ← Savatga qaytish
+              </button>
+              <h2 className="display text-[28px] leading-tight mt-3">Buyurtmani rasmiylashtirish</h2>
+
+              <label className="co-label">
+                Ismingiz
+                <input className="co-input" autoComplete="name" maxLength={ORDER_LIMITS.nameMax} placeholder="Ism Familiya" {...field("name")} />
+              </label>
+              <label className="co-label">
+                Telefon
+                <input className="co-input" type="tel" inputMode="tel" autoComplete="tel" placeholder="+998 90 123 45 67" {...field("phone")} />
+              </label>
+              {delivery.enabled && (
+                <label className="co-label">
+                  Yetkazib berish manzili
+                  <textarea className="co-input resize-none" rows={2} autoComplete="street-address" maxLength={ORDER_LIMITS.addressMax} placeholder="Shahar, ko'cha, uy, xonadon" {...field("address")} />
+                  {delivery.regions && <span className="text-[12px] text-[color:var(--muted)]">{delivery.regions}{delivery.days ? ` · ${delivery.days}` : ""}</span>}
+                </label>
+              )}
+              <label className="co-label">
+                Izoh <span className="text-[color:var(--muted)]">(ixtiyoriy)</span>
+                <textarea className="co-input resize-none" rows={2} maxLength={ORDER_LIMITS.commentMax} placeholder="O'lcham, qo'ng'iroq qilish vaqti…" {...field("comment")} />
+              </label>
+
+              <div className="mt-5 rounded-[8px] bg-[color:var(--sand)] px-4 py-3 text-[13px] leading-[1.55]">
+                <b>To&apos;lov:</b> yetkazib berilganda naqd yoki karta orqali.
+              </div>
+            </div>
+
+            <footer className="drawer-foot">
+              <dl className="flex flex-col gap-1.5 text-[14px]">
+                <div className="flex justify-between"><dt className="text-[color:var(--muted)]">{bagCount} ta mahsulot</dt><dd className="tnum">{money(subtotal)}</dd></div>
+                {delivery.enabled && (
+                  <div className="flex justify-between"><dt className="text-[color:var(--muted)]">Yetkazib berish</dt><dd className="tnum">{fee === 0 ? "Bepul" : money(fee)}</dd></div>
+                )}
+                <div className="flex justify-between text-[17px] font-medium pt-2 mt-1 border-t border-[color:var(--line2)]">
+                  <dt>Jami</dt>
+                  <dd className="tnum">{money(subtotal + fee)}</dd>
+                </div>
+              </dl>
+              {orderError && <p className="mt-3 text-[13px] text-[color:var(--accent)]" role="alert">{orderError}</p>}
+              <button type="submit" className="sbtn w-full justify-center mt-4 disabled:opacity-60" disabled={sending}>
+                {sending ? "Yuborilmoqda…" : "Buyurtmani tasdiqlash"}
+              </button>
+            </footer>
+          </form>
+        ) : view === "bag" ? (
           bagItems.length === 0 ? (
             <Empty title="Savatingiz bo'sh" text="Kiyimni avval kamerada kiyib ko'ring, yoqsa — savatga qo'shing." onClose={onClose} />
           ) : (
@@ -142,10 +283,9 @@ export function ShopDrawer({
                     <dd className="tnum">{money(subtotal + fee)}</dd>
                   </div>
                 </dl>
-                <button type="button" className="sbtn w-full justify-center mt-4" disabled title="Buyurtma qabul qilish hali ulanmagan">
+                <button type="button" className="sbtn w-full justify-center mt-4" onClick={() => setStep("checkout")}>
                   Buyurtma berish
                 </button>
-                <p className="mt-2 text-center text-[12px] text-[color:var(--muted)]">Buyurtma qabul qilish tez orada ishga tushadi</p>
               </footer>
             </>
           )

@@ -352,3 +352,9 @@ html:has(.shop)::-webkit-scrollbar-thumb { background: #c9c1b5; border-color: #f
 .shop .qty button:disabled { opacity: 0.35; }
 .shop .qty span { min-width: 22px; text-align: center; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .shop .drawer, .shop .drawer-back { animation: none; } }
+.shop .co-label { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; font-size: 13px; font-weight: 500; }
+.shop .co-input {
+  width: 100%; min-width: 0; padding: 12px 14px; border-radius: 10px; background: #fff; border: 1px solid var(--line2);
+  font-size: 15px; font-weight: 400; outline: none; transition: border-color 0.2s;
+}
+.shop .co-input:focus { border-color: var(--ink); }

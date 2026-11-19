@@ -6,6 +6,23 @@ import { useCamera } from "@/hooks/useCamera";
 import { useDecartRealtime } from "@/hooks/useDecartRealtime";
 import { FramingHint, usePoseFraming } from "@/hooks/usePoseFraming";
 import { urlToImageBlob, resizeImageBlob } from "@/lib/image-utils";
+import { enterFullscreen, exitFullscreen } from "@/lib/fullscreen";
+
+// Phones and small tablets get a full-screen camera with the product info
+// floating on top; wider screens keep the stage + side panel layout.
+const COMPACT_QUERY = "(max-width: 1023px)";
+
+function useCompact(): boolean {
+  // The modal only renders after a tap, never on the server, so window is safe here.
+  const [compact, setCompact] = useState(() => window.matchMedia(COMPACT_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(COMPACT_QUERY);
+    const update = () => setCompact(mq.matches);
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return compact;
+}
 
 interface TryOnModalProps {
   product: Product;
@@ -62,6 +79,7 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
   const garmentBlobRef = useRef<Blob | null>(null);
   const garmentPromiseRef = useRef<Promise<Blob> | null>(null);
 
+  const compact = useCompact();
   const zone = garmentZone(product);
   const framing = usePoseFraming(localVideo, phase === "align" && !!stream, zone);
 
@@ -158,9 +176,20 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
     if (phase === "live" && status === "error") disconnect();
   }, [phase, status, disconnect]);
 
+  // On a phone, hide the browser bars. The card tap that opened the modal
+  // still counts as the user gesture the Fullscreen API asks for.
+  useEffect(() => {
+    if (!compact) return;
+    void enterFullscreen();
+    return () => {
+      void exitFullscreen();
+    };
+  }, [compact]);
+
   const handleClose = () => {
     disconnect();
     stopCamera();
+    void exitFullscreen();
     onClose();
   };
 
@@ -218,6 +247,9 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
   }, []);
 
   const liveNow = showRemote && status === "generating";
+  // Always show the whole camera frame. Cropping it to fill a tall phone
+  // screen zooms in and cuts the person off; black bars are the lesser evil.
+  const videoFit = "object-contain";
   const currentStep = !stream ? 1 : phase === "align" ? 2 : 3;
   const stepClass = (n: number) => {
     if (n < currentStep || (n === 3 && liveNow)) return "step done";
@@ -227,20 +259,34 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
 
   return (
     <div
-      className="tm-back fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,11,13,0.78)] backdrop-blur-md p-0 sm:p-6 lg:p-10"
+      className={
+        compact
+          ? "tm-back fixed inset-0 z-50 bg-black"
+          : "tm-back fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,11,13,0.78)] backdrop-blur-md p-6 lg:p-10"
+      }
       role="dialog"
       aria-modal="true"
       aria-label={`Kiyib ko'rish: ${product.name}`}
     >
-      <div className="tm-panel relative w-full max-w-6xl h-full sm:h-auto max-h-full overflow-y-auto sm:rounded-[18px] bg-[color:var(--graphite)] text-[color:var(--fg)] shadow-[0_40px_80px_-20px_rgba(0,0,0,0.7)] ring-1 ring-[color:var(--line)] grid content-start lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div
+        className={
+          compact
+            ? "relative w-full h-[100dvh] overflow-hidden bg-black text-[color:var(--fg)]"
+            : "tm-panel relative w-full max-w-6xl max-h-full overflow-y-auto rounded-[18px] bg-[color:var(--graphite)] text-[color:var(--fg)] shadow-[0_40px_80px_-20px_rgba(0,0,0,0.7)] ring-1 ring-[color:var(--line)] grid content-start lg:grid-cols-[minmax(0,1fr)_340px]"
+        }
+      >
         {/* ---------- stage ---------- */}
-        <div className="relative bg-black sm:rounded-tl-[18px] lg:rounded-l-[18px] overflow-hidden">
+        <div className={compact ? "absolute inset-0 bg-black" : "relative bg-black rounded-tl-[18px] lg:rounded-l-[18px] overflow-hidden"}>
           <div
-            className="relative mx-auto overflow-hidden"
-            style={{
-              aspectRatio: videoAspect,
-              width: `min(100%, calc((100dvh - 7rem) * ${videoAspect}))`,
-            }}
+            className={compact ? "relative w-full h-full overflow-hidden" : "relative mx-auto overflow-hidden"}
+            style={
+              compact
+                ? undefined
+                : {
+                    aspectRatio: videoAspect,
+                    width: `min(100%, calc((100dvh - 7rem) * ${videoAspect}))`,
+                  }
+            }
           >
             {/* The person's own camera: visible while aligning and connecting. */}
             <video
@@ -248,7 +294,7 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
               autoPlay
               playsInline
               muted
-              className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-500 ${
+              className={`absolute inset-0 w-full h-full ${videoFit} transition-opacity duration-500 ${
                 showRemote ? "opacity-0" : "opacity-100"
               }`}
               style={{ transform: "scaleX(-1)" }}
@@ -260,7 +306,7 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
               playsInline
               muted
               onPlaying={() => setRemoteReady(true)}
-              className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-500 ${
+              className={`absolute inset-0 w-full h-full ${videoFit} transition-opacity duration-500 ${
                 showRemote ? "opacity-100" : "opacity-0"
               }`}
               style={{ transform: "scaleX(-1)" }}
@@ -298,7 +344,10 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
             )}
 
             {!showRemote && stream && (
-              <div className="absolute inset-x-0 bottom-0 px-5 pb-5 pt-16 flex flex-col items-center gap-3 bg-gradient-to-t from-black/75 via-black/30 to-transparent">
+              <div
+                className="absolute inset-x-0 bottom-0 px-5 pb-5 pt-16 flex flex-col items-center gap-3 bg-gradient-to-t from-black/75 via-black/30 to-transparent"
+                style={compact ? { paddingBottom: "calc(env(safe-area-inset-bottom) + 28px)" } : undefined}
+              >
                 {phase === "live" && !failed && (
                   <div className="flex items-center gap-3 rounded-full bg-black/45 px-4 py-2 text-white text-[14px]">
                     <span className="spin" />
@@ -336,7 +385,10 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
             )}
 
             {liveNow && (
-              <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-black/55 text-white text-[12px] font-medium tracking-[0.12em] uppercase px-3.5 py-2">
+              <div
+                className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-black/55 text-white text-[12px] font-medium tracking-[0.12em] uppercase px-3.5 py-2"
+                style={compact ? { top: "calc(env(safe-area-inset-top) + 92px)" } : undefined}
+              >
                 <span className="live-dot" />
                 Jonli
               </div>
@@ -344,7 +396,50 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
           </div>
         </div>
 
+        {/* ---------- phone: product bar floating over the camera ---------- */}
+        {compact && (
+          <>
+            <div
+              className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 px-4 pb-10 bg-gradient-to-b from-black/75 via-black/35 to-transparent"
+              style={{ paddingTop: "calc(env(safe-area-inset-top) + 12px)" }}
+            >
+              <div className="relative w-[44px] shrink-0 aspect-[3/4] rounded-[4px] overflow-hidden bg-[color:var(--mist)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={product.image} alt="" className="absolute inset-0 w-full h-full object-cover mix-blend-multiply" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="display text-[19px] leading-tight truncate text-white">{product.name}</h2>
+                <p className="mt-0.5 flex items-center gap-2 text-[13px] text-white/75" aria-live="polite">
+                  <span className="tnum">${product.price}</span>
+                  <span aria-hidden="true">·</span>
+                  {liveNow && <span className="live-dot shrink-0" />}
+                  <span className="truncate">{statusLabel}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Yopish"
+                className="w-11 h-11 shrink-0 grid place-items-center rounded-full bg-black/45 backdrop-blur-sm text-white active:bg-white/20"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            {error && (
+              <div
+                className="absolute inset-x-4 z-10 rounded-[12px] bg-[rgba(60,20,16,0.85)] ring-1 ring-[rgba(224,120,109,0.45)] px-4 py-3 text-[14px] leading-[1.55] text-[#f3c3bd]"
+                style={{ top: "calc(env(safe-area-inset-top) + 84px)" }}
+              >
+                {friendlyError(error)}
+              </div>
+            )}
+          </>
+        )}
+
         {/* ---------- side panel ---------- */}
+        {!compact && (
         <aside className="relative flex flex-col p-6 lg:p-7 lg:border-l border-[color:var(--line)]">
           <button
             type="button"
@@ -443,6 +538,7 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
             )}
           </div>
         </aside>
+        )}
       </div>
     </div>
   );

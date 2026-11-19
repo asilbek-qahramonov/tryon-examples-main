@@ -1,0 +1,80 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isAuthenticated, unauthorized } from "@/lib/admin-auth";
+import {
+  ValidationError,
+  getApiKey,
+  getTelegramChatId,
+  keyStatus,
+  setApiKey,
+  setTelegramChatId,
+} from "@/lib/settings-store";
+import { TelegramError, findChats, getBotUsername, sendTelegram } from "@/lib/telegram";
+
+export const dynamic = "force-dynamic";
+
+async function snapshot() {
+  const token = getApiKey("telegram");
+  let bot: string | null = null;
+  if (token) bot = await getBotUsername(token).catch(() => null);
+  return { token: keyStatus("telegram"), chatId: getTelegramChatId(), bot };
+}
+
+function fail(err: unknown) {
+  if (err instanceof ValidationError || err instanceof TelegramError) {
+    return NextResponse.json({ error: err.message }, { status: 400 });
+  }
+  console.error("Telegram settings failed:", err);
+  return NextResponse.json({ error: "Xatolik yuz berdi" }, { status: 500 });
+}
+
+export async function GET(req: NextRequest) {
+  if (!isAuthenticated(req)) return unauthorized();
+  return NextResponse.json(await snapshot());
+}
+
+// Body: { token: string } or { chatId: string }. Empty values clear them.
+export async function PUT(req: NextRequest) {
+  if (!isAuthenticated(req)) return unauthorized();
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+
+  try {
+    if (typeof body.token === "string") {
+      const token = body.token.trim();
+      if (token) {
+        if (!/^\d{5,15}:[A-Za-z0-9_-]{20,100}$/.test(token)) {
+          throw new ValidationError("Token ko'rinishi noto'g'ri. U 123456789:ABC… shaklida bo'ladi");
+        }
+        await getBotUsername(token); // reject a token Telegram doesn't know
+      }
+      setApiKey("telegram", token);
+    } else if (typeof body.chatId === "string") {
+      setTelegramChatId(body.chatId);
+    } else {
+      return NextResponse.json({ error: "Noto'g'ri so'rov" }, { status: 400 });
+    }
+  } catch (err) {
+    return fail(err);
+  }
+  return NextResponse.json(await snapshot());
+}
+
+// Body: { action: "find-chats" } or { action: "test" }.
+export async function POST(req: NextRequest) {
+  if (!isAuthenticated(req)) return unauthorized();
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const token = getApiKey("telegram");
+  if (!token) return NextResponse.json({ error: "Avval bot tokenini saqlang" }, { status: 400 });
+
+  try {
+    if (body.action === "find-chats") {
+      return NextResponse.json({ chats: await findChats(token) });
+    }
+    if (body.action === "test") {
+      await sendTelegram("✅ Sinov xabari: do'kon buyurtmalari shu chatga keladi.");
+      return NextResponse.json({ ok: true });
+    }
+    return NextResponse.json({ error: "Noto'g'ri so'rov" }, { status: 400 });
+  } catch (err) {
+    return fail(err);
+  }
+}

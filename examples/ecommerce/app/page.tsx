@@ -550,6 +550,7 @@ export default function HomePage() {
           onAdd={addToBag}
           onSetQty={setQty}
           onTryOn={(p) => { setDrawer(null); setSelectedProduct(p); }}
+          onOrdered={() => setCart({})}
         />
       )}
 

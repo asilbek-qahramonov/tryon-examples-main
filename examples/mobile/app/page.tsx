@@ -7,6 +7,7 @@ import { checkConnectivity, useDecartRealtime } from "@/hooks/useDecartRealtime"
 import { useConnectionWarning } from "@/hooks/useConnectionWarning";
 import { useFitGate } from "@/hooks/useFitGate";
 import { urlToImageBlob } from "@/lib/image-utils";
+import { enterFullscreen, exitFullscreen } from "@/lib/fullscreen";
 import { OUTFITS } from "@/lib/outfits";
 import type { Outfit } from "@/lib/outfits";
 import { StartScreen } from "@/components/StartScreen";
@@ -47,7 +48,7 @@ export default function MobileTryOnPage() {
     setPreflight(null);
     setPreflightError(null);
     try {
-      tokenRef.current ??= await fetchToken();
+      tokenRef.current = await fetchToken();
       const report = await checkConnectivity(tokenRef.current);
       if (preflightRunRef.current !== run) return;
       setPreflight(report);
@@ -58,6 +59,8 @@ export default function MobileTryOnPage() {
   }, [fetchToken]);
 
   const handleStart = useCallback(() => {
+    // Go fullscreen first, while we are still inside the tap.
+    void enterFullscreen();
     setPhase("preflight");
     // Camera permission and the network probe are independent, so ask for
     // both at once: the camera prompt shows while the probe runs.
@@ -99,7 +102,8 @@ export default function MobileTryOnPage() {
 
   const startSession = useCallback(
     async (cameraStream: MediaStream) => {
-      const token = tokenRef.current ?? (await fetchToken());
+      // Client tokens are short-lived, so every new connection gets a fresh one.
+      const token = await fetchToken();
       tokenRef.current = token;
       const rtClient = await connect({
         apiKey: token,
@@ -130,7 +134,7 @@ export default function MobileTryOnPage() {
   }, [phase, preflight, enterTryOn]);
 
   // The SDK connection is bound to the stream it was opened with, so a camera
-  // flip means a fresh session. A client token stays valid for a new connect.
+  // flip means a fresh session (and a fresh client token).
   const handleSwitchCamera = useCallback(async () => {
     setProcessingStatus("Switching camera...");
     disconnect();
@@ -149,6 +153,7 @@ export default function MobileTryOnPage() {
     preflightRunRef.current += 1;
     disconnect();
     stopCamera();
+    void exitFullscreen();
     setHasRemoteStream(false);
     setSelectedOutfit(null);
     setProcessingStatus(null);

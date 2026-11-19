@@ -30,6 +30,13 @@ export interface KeyStatus {
   last4: string | null;
 }
 
+// Shared by the bag (client) and order creation (server) so totals always match.
+export function deliveryFee(subtotal: number, d: DeliverySettings): number {
+  if (!d.enabled || subtotal === 0) return 0;
+  if (d.freeFrom > 0 && subtotal >= d.freeFrom) return 0;
+  return d.price;
+}
+
 export function deliveryLine(d: DeliverySettings): string | null {
   if (!d.enabled) return null;
   if (d.freeFrom > 0) return `$${d.freeFrom} dan yuqori buyurtmalarga bepul yetkazib berish`;

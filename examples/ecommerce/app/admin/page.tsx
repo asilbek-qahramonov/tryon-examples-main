@@ -3,6 +3,8 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { PRODUCT_LIMITS, Product } from "@/lib/products";
 import { DeliveryPanel, KeysPanel, PasswordPanel, useAdminSettings } from "@/components/AdminSettings";
+import { OrdersPanel, useAdminOrders } from "@/components/AdminOrders";
+import { TelegramPanel } from "@/components/AdminTelegram";
 
 interface Session {
   configured: boolean;
@@ -106,8 +108,10 @@ export default function AdminPage() {
 }
 
 const TABS = [
+  { id: "orders", label: "Buyurtmalar" },
   { id: "products", label: "Mahsulotlar" },
   { id: "delivery", label: "Yetkazib berish" },
+  { id: "telegram", label: "Telegram" },
   { id: "keys", label: "API kalitlar" },
   { id: "password", label: "Parol" },
 ] as const;
@@ -120,8 +124,9 @@ function AdminHome({
   autoPrompt: boolean;
   onLogout: () => void;
 }) {
-  const [tab, setTab] = useState<TabId>("products");
+  const [tab, setTab] = useState<TabId>("orders");
   const settings = useAdminSettings(onLogout);
+  const orders = useAdminOrders(onLogout);
 
   async function logout() {
     await fetch("/api/admin/login", { method: "DELETE" }).catch(() => undefined);
@@ -149,6 +154,11 @@ function AdminHome({
               }`}
             >
               {t.label}
+              {t.id === "orders" && orders.newCount > 0 && (
+                <span className="ml-1.5 inline-grid place-items-center min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-xs font-medium">
+                  {orders.newCount}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -157,8 +167,19 @@ function AdminHome({
         </button>
       </div>
 
-      {tab === "products" ? (
+      {tab === "orders" ? (
+        <OrdersPanel
+          orders={orders.orders}
+          error={orders.error}
+          onUnauthorized={onLogout}
+          onChanged={(updated) =>
+            orders.setOrders((list) => list?.map((o) => (o.id === updated.id ? updated : o)) ?? null)
+          }
+        />
+      ) : tab === "products" ? (
         <Dashboard autoPrompt={hasOpenAI} onLogout={onLogout} />
+      ) : tab === "telegram" ? (
+        <TelegramPanel onUnauthorized={onLogout} />
       ) : tab === "password" ? (
         <PasswordPanel onUnauthorized={onLogout} />
       ) : settings.error ? (

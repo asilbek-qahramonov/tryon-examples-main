@@ -9,6 +9,8 @@ export function useCamera() {
 
   const startCamera = useCallback(async () => {
     try {
+      // No size constraints: the camera's default mode uses the full sensor,
+      // which is the widest view. Asking for 16:9 makes many phones crop in.
       const mediaStream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: { facingMode: "user" },

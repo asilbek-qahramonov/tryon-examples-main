@@ -13,7 +13,8 @@ export async function POST() {
 
   try {
     const client = createDecartClient({ apiKey });
-    const token = await client.tokens.create();
+    // The SDK default is 60 s; leave room for the camera prompt and framing.
+    const token = await client.tokens.create({ expiresIn: 600 });
     return NextResponse.json(token);
   } catch (error) {
     console.error("Failed to create token:", error);

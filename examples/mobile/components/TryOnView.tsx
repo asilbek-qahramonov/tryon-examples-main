@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { enterFullscreen, exitFullscreen, fullscreenSupported, isFullscreen, onFullscreenChange } from "@/lib/fullscreen";
 import type { ConnectionQualityReport } from "@decartai/sdk";
 import type { Outfit } from "@/lib/outfits";
 import type { ConnectionStatus } from "@/hooks/useDecartRealtime";
@@ -79,6 +80,15 @@ export function TryOnView({
     }
   }, [localStream]);
 
+  // Track fullscreen so the corner button can put it back after a back-swipe.
+  const [canFullscreen, setCanFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    setCanFullscreen(fullscreenSupported());
+    setFullscreen(isFullscreen());
+    return onFullscreenChange(() => setFullscreen(isFullscreen()));
+  }, []);
+
   const isLive = status === "connected" || status === "generating";
   const isBusy = status === "connecting" || status === "reconnecting" || !!processingStatus;
   // Mirror the front camera like a mirror would; the rear camera shows the world as-is.
@@ -92,7 +102,7 @@ export function TryOnView({
         autoPlay
         playsInline
         muted
-        className={`absolute inset-0 w-full h-full object-cover ${mirrorClass} ${hasRemoteStream ? "hidden" : ""}`}
+        className={`absolute inset-0 w-full h-full object-contain ${mirrorClass} ${hasRemoteStream ? "hidden" : ""}`}
       />
 
       {/* Remote (AI) video */}
@@ -100,7 +110,7 @@ export function TryOnView({
         ref={onRemoteVideoRef}
         autoPlay
         playsInline
-        className={`absolute inset-0 w-full h-full object-cover ${mirrorClass} transition-opacity duration-150 ${
+        className={`absolute inset-0 w-full h-full object-contain ${mirrorClass} transition-opacity duration-150 ${
           hasRemoteStream ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       />
@@ -133,6 +143,24 @@ export function TryOnView({
           <path d="m6 2 3 3-3 3" />
         </svg>
       </button>
+
+      {/* Fullscreen toggle */}
+      {canFullscreen && (
+        <button
+          onClick={() => void (fullscreen ? exitFullscreen() : enterFullscreen())}
+          className="absolute right-3 z-30 bg-black/40 backdrop-blur-sm rounded-full p-3 text-white/80 active:bg-white/20"
+          style={{ top: "calc(env(safe-area-inset-top) + 8px)" }}
+          aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+        >
+          <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+            {fullscreen ? (
+              <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+            ) : (
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+            )}
+          </svg>
+        </button>
+      )}
 
       {/* Live badge with SDK connection quality */}
       {isLive && !processingStatus && (
@@ -208,8 +236,8 @@ export function TryOnView({
 
       {/* Bottom strip: the two outfits */}
       <div className="absolute bottom-0 left-0 right-0 z-20" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-        <div className="bg-black/50 backdrop-blur-md pt-3 pb-4 px-4">
-          <div className="flex gap-3">
+        <div className="bg-gradient-to-t from-black/70 via-black/35 to-transparent pt-8 pb-3 px-4">
+          <div className="flex gap-3 justify-center">
             {outfits.map((outfit) => {
               const isSelected = selectedOutfit?.id === outfit.id;
               return (
@@ -217,19 +245,19 @@ export function TryOnView({
                   key={outfit.id}
                   onClick={() => onSelectOutfit(outfit)}
                   disabled={isBusy}
-                  className={`flex-1 flex flex-col items-center gap-1.5 transition-all duration-200 disabled:opacity-60 ${
+                  className={`w-[88px] flex flex-col items-center gap-1 transition-all duration-200 disabled:opacity-60 ${
                     isSelected ? "opacity-100" : "opacity-70"
                   }`}
                 >
                   <div
-                    className={`w-full h-[128px] rounded-xl overflow-hidden bg-white ${
+                    className={`w-full h-[96px] rounded-xl overflow-hidden bg-white/90 ${
                       isSelected ? "ring-2 ring-white shadow-[0_0_16px_rgba(255,255,255,0.3)]" : ""
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={outfit.image} alt={outfit.name} className="w-full h-full object-contain" draggable={false} />
                   </div>
-                  <span className="text-white/80 text-xs">{outfit.name}</span>
+                  <span className="text-white/90 text-[11px] drop-shadow">{outfit.name}</span>
                 </button>
               );
             })}

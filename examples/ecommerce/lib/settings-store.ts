@@ -14,6 +14,8 @@ interface StoredSettings {
   passwordHash?: string; // "scrypt:<salt hex>:<hash hex>"
   decartApiKey?: string;
   openaiApiKey?: string;
+  telegramBotToken?: string;
+  telegramChatId?: string;
   delivery?: Partial<DeliverySettings>;
 }
 
@@ -89,10 +91,10 @@ export function setPassword(password: string): void {
 
 // ---------- API keys ----------
 
-export type KeyName = "decart" | "openai";
+export type KeyName = "decart" | "openai" | "telegram";
 
-const KEY_FIELD = { decart: "decartApiKey", openai: "openaiApiKey" } as const;
-const KEY_ENV = { decart: "DECART_API_KEY", openai: "OPENAI_API_KEY" } as const;
+const KEY_FIELD = { decart: "decartApiKey", openai: "openaiApiKey", telegram: "telegramBotToken" } as const;
+const KEY_ENV = { decart: "DECART_API_KEY", openai: "OPENAI_API_KEY", telegram: "TELEGRAM_BOT_TOKEN" } as const;
 
 export function getApiKey(name: KeyName): string | null {
   return read()[KEY_FIELD[name]] || process.env[KEY_ENV[name]] || null;
@@ -117,6 +119,24 @@ export function setApiKey(name: KeyName, value: string): void {
   update((s) => {
     if (key) s[KEY_FIELD[name]] = key;
     else delete s[KEY_FIELD[name]];
+  });
+}
+
+// ---------- Telegram chat ----------
+
+export function getTelegramChatId(): string | null {
+  return read().telegramChatId || process.env.TELEGRAM_CHAT_ID || null;
+}
+
+// A user/group id ("123456", "-100123…") or a channel "@name". Empty clears it.
+export function setTelegramChatId(value: string): void {
+  const id = value.trim();
+  if (id && !/^(-?\d{1,20}|@[A-Za-z0-9_]{5,32})$/.test(id)) {
+    throw new ValidationError("Chat ID raqam (masalan 123456789) yoki @kanal_nomi bo'lishi kerak");
+  }
+  update((s) => {
+    if (id) s.telegramChatId = id;
+    else delete s.telegramChatId;
   });
 }
 
