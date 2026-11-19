@@ -1,12 +1,13 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { KeyStatus } from "@/lib/settings";
+import { AlertThresholds, KeyStatus, formatDuration } from "@/lib/settings";
 
 interface TelegramState {
   token: KeyStatus;
   chatId: string | null;
   bot: string | null;
+  thresholds: AlertThresholds;
 }
 interface FoundChat {
   id: string;
@@ -14,16 +15,17 @@ interface FoundChat {
   type: string;
 }
 
-const inputClass = "mt-1 w-full border border-neutral-300 rounded-md px-3 py-2";
-const cardClass = "bg-white border border-neutral-200 rounded-lg p-5";
-const primaryBtn = "py-2.5 px-5 bg-neutral-900 text-white rounded-md text-sm font-medium disabled:opacity-50";
-const secondaryBtn = "py-2.5 px-4 border border-neutral-300 rounded-md text-sm hover:bg-neutral-50 disabled:opacity-50";
+// Styles live in globals.css under .adm (shared by every admin panel).
+const inputClass = "adm-input";
+const cardClass = "adm-card";
+const primaryBtn = "adm-btn";
+const secondaryBtn = "adm-btn ghost";
 
 type Msg = { ok: boolean; text: string } | null;
 
 function Message({ msg }: { msg: Msg }) {
   if (!msg) return null;
-  return <p className={`text-sm mt-3 ${msg.ok ? "text-green-700" : "text-red-600"}`}>{msg.text}</p>;
+  return <p className={`adm-note ${msg.ok ? "ok" : "err"}`}>{msg.text}</p>;
 }
 
 export function TelegramPanel({ onUnauthorized }: { onUnauthorized: () => void }) {
@@ -36,6 +38,8 @@ export function TelegramPanel({ onUnauthorized }: { onUnauthorized: () => void }
   const [tokenMsg, setTokenMsg] = useState<Msg>(null);
   const [chatMsg, setChatMsg] = useState<Msg>(null);
   const [testMsg, setTestMsg] = useState<Msg>(null);
+  const [limits, setLimits] = useState({ decart: "", photoroom: "" });
+  const [limitsMsg, setLimitsMsg] = useState<Msg>(null);
 
   // Every call returns either data or an error string; 401 signs the admin out.
   const request = useCallback(
@@ -66,6 +70,7 @@ export function TelegramPanel({ onUnauthorized }: { onUnauthorized: () => void }
       if (data) {
         setState(data);
         setChatId(data.chatId ?? "");
+        setLimits({ decart: String(data.thresholds.decart), photoroom: String(data.thresholds.photoroom) });
       } else if (error) setLoadError(error);
     });
   }, [request]);
@@ -118,14 +123,35 @@ export function TelegramPanel({ onUnauthorized }: { onUnauthorized: () => void }
     else if (error) setTestMsg({ ok: false, text: error });
   }
 
-  if (loadError) return <p className="text-sm text-red-600">{loadError}</p>;
-  if (!state) return <p className="text-sm text-neutral-500">Yuklanmoqda…</p>;
+  async function saveLimits(e: FormEvent) {
+    e.preventDefault();
+    setBusy("limits");
+    setLimitsMsg(null);
+    const { data, error } = await request<TelegramState>("PUT", { thresholds: limits });
+    setBusy(null);
+    if (data) {
+      setState(data);
+      setLimitsMsg({ ok: true, text: "Saqlandi" });
+    } else if (error) setLimitsMsg({ ok: false, text: error });
+  }
+
+  async function checkNow() {
+    setBusy("credits");
+    setLimitsMsg(null);
+    const { data, error } = await request<{ report: string }>("POST", { action: "credits" });
+    setBusy(null);
+    if (data) setLimitsMsg({ ok: true, text: "Telegram'ga yuborildi:\n" + data.report });
+    else if (error) setLimitsMsg({ ok: false, text: error });
+  }
+
+  if (loadError) return <p className="adm-note err">{loadError}</p>;
+  if (!state) return <p className="muted text-[14px]">Yuklanmoqda…</p>;
 
   const ready = Boolean(state.token.source && state.chatId);
 
   return (
     <div className="grid gap-6 max-w-xl">
-      <div className={`rounded-lg px-4 py-3 text-sm ${ready ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800"}`}>
+      <div className={`adm-note !mt-0 ${ready ? "ok" : "warn"}`}>
         {ready
           ? `Yoqilgan: har bir yangi buyurtma ${state.bot ? `@${state.bot} orqali ` : ""}Telegram'ga yuboriladi.`
           : "Hali sozlanmagan. Quyidagi 2 qadamni bajaring."}
@@ -133,30 +159,28 @@ export function TelegramPanel({ onUnauthorized }: { onUnauthorized: () => void }
 
       {/* Step 1: token */}
       <form onSubmit={saveToken} className={cardClass}>
-        <h2 className="text-lg font-semibold">1. Bot tokeni</h2>
-        <ol className="text-sm text-neutral-600 mt-2 list-decimal pl-5 space-y-1">
+        <h2>1. Bot tokeni</h2>
+        <ol className="adm-steps">
           <li>Telegram&apos;da <b>@BotFather</b> ni oching va <code>/newbot</code> yozing.</li>
           <li>Botga nom va <code>_bot</code> bilan tugaydigan username bering.</li>
           <li>BotFather bergan tokenni (<code>123456789:ABC…</code>) shu yerga qo&apos;ying.</li>
         </ol>
-        <p className="text-sm mt-4">
-          Hozir:{" "}
-          {state.token.source ? (
-            <span className="font-medium">
-              {state.bot ? `@${state.bot}` : "token"} ••••{state.token.last4}
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-[13.5px]">
+          <span className={`adm-badge ${state.token.source ? "on" : "off"}`}>{state.token.source ? "Ulangan" : "Qo'yilmagan"}</span>
+          {state.token.source && (
+            <span className="muted">
+              {state.bot ? `@${state.bot}` : "token"} · <span className="font-mono">••••{state.token.last4}</span>
             </span>
-          ) : (
-            <span className="text-red-600">qo&apos;yilmagan</span>
           )}
-        </p>
-        <label className="block text-sm text-neutral-600 mt-3">
+        </div>
+        <label className="adm-label">
           Yangi token
           <input
             type="password"
             autoComplete="off"
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            className={`${inputClass} font-mono text-sm`}
+            className={`${inputClass} mono`}
             placeholder="123456789:ABC…"
           />
         </label>
@@ -168,8 +192,8 @@ export function TelegramPanel({ onUnauthorized }: { onUnauthorized: () => void }
 
       {/* Step 2: chat */}
       <div className={`${cardClass} ${state.token.source ? "" : "opacity-50 pointer-events-none"}`}>
-        <h2 className="text-lg font-semibold">2. Xabar qayerga borsin</h2>
-        <p className="text-sm text-neutral-600 mt-2">
+        <h2>2. Xabar qayerga borsin</h2>
+        <p className="sub">
           Telegram&apos;da {state.bot ? <b>@{state.bot}</b> : "botingiz"}ni oching va <b>/start</b> yozing
           (yoki botni xodimlar guruhiga qo&apos;shing). Keyin quyidagi tugmani bosing.
         </p>
@@ -178,14 +202,14 @@ export function TelegramPanel({ onUnauthorized }: { onUnauthorized: () => void }
         </button>
 
         {chats && chats.length > 0 && (
-          <ul className="mt-4 divide-y divide-neutral-200 border border-neutral-200 rounded-md">
+          <ul className="adm-rows mt-3">
             {chats.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
-                <span className="min-w-0">
+              <li key={c.id} className="adm-row text-[14px]">
+                <span className="min-w-0 flex-1">
                   <span className="font-medium break-words">{c.title}</span>
-                  <span className="text-neutral-400"> · {c.type === "private" ? "shaxsiy" : c.type === "channel" ? "kanal" : "guruh"}</span>
+                  <span className="muted"> · {c.type === "private" ? "shaxsiy" : c.type === "channel" ? "kanal" : "guruh"}</span>
                 </span>
-                <button type="button" onClick={() => saveChat(c.id)} disabled={busy !== null} className="shrink-0 text-sm px-3 py-1.5 rounded-md bg-neutral-900 text-white disabled:opacity-50">
+                <button type="button" onClick={() => saveChat(c.id)} disabled={busy !== null} className={`adm-btn sm ${state.chatId === c.id ? "ghost" : ""}`}>
                   {state.chatId === c.id ? "Tanlangan" : "Tanlash"}
                 </button>
               </li>
@@ -200,9 +224,9 @@ export function TelegramPanel({ onUnauthorized }: { onUnauthorized: () => void }
           }}
           className="mt-4"
         >
-          <label className="block text-sm text-neutral-600">
+          <label className="adm-label">
             Yoki chat ID ni qo&apos;lda yozing
-            <input value={chatId} onChange={(e) => setChatId(e.target.value)} className={`${inputClass} font-mono text-sm`} placeholder="123456789 yoki @kanal" />
+            <input value={chatId} onChange={(e) => setChatId(e.target.value)} className={`${inputClass} mono`} placeholder="123456789 yoki @kanal" />
           </label>
           <button type="submit" disabled={busy !== null} className={`${secondaryBtn} mt-3`}>
             {busy === "chat" ? "Saqlanmoqda…" : "Chat ID ni saqlash"}
@@ -213,13 +237,55 @@ export function TelegramPanel({ onUnauthorized }: { onUnauthorized: () => void }
 
       {/* Step 3: test */}
       <div className={`${cardClass} ${ready ? "" : "opacity-50 pointer-events-none"}`}>
-        <h2 className="text-lg font-semibold">3. Tekshirish</h2>
-        <p className="text-sm text-neutral-600 mt-2">Tanlangan chatga sinov xabari yuboriladi.</p>
+        <h2>3. Tekshirish</h2>
+        <p className="sub">Tanlangan chatga sinov xabari yuboriladi.</p>
         <button type="button" onClick={sendTest} disabled={busy !== null || !ready} className={`${primaryBtn} mt-4`}>
           {busy === "test" ? "Yuborilmoqda…" : "Sinov xabarini yuborish"}
         </button>
         <Message msg={testMsg} />
       </div>
+
+      {/* Step 4: low-credit alerts */}
+      <form onSubmit={saveLimits} className={`${cardClass} ${ready ? "" : "opacity-50 pointer-events-none"}`}>
+        <h2>4. Kredit ogohlantirishlari</h2>
+        <p className="sub">
+          Kredit shu chegaradan kam qolsa, tugasa yoki hisob to&apos;ldirilsa, Telegram&apos;ga bir martadan xabar keladi.
+          Server har 10 daqiqada va har bir kiyib ko&apos;rishdan keyin tekshiradi.
+        </p>
+        <div className="grid sm:grid-cols-2 gap-x-4">
+          <label className="adm-label">
+            Jonli kiyib ko&apos;rish (kredit)
+            <input
+              inputMode="numeric"
+              value={limits.decart}
+              onChange={(e) => setLimits((l) => ({ ...l, decart: e.target.value }))}
+              className={`${inputClass} tnum`}
+            />
+            <span className="hint">
+              {Number(limits.decart) > 0 ? `≈ ${formatDuration(Math.floor(Number(limits.decart) / 2))} video qolganda` : "1 soniya = 2 kredit"}
+            </span>
+          </label>
+          <label className="adm-label">
+            Rasmli kiyib ko&apos;rish (kredit)
+            <input
+              inputMode="numeric"
+              value={limits.photoroom}
+              onChange={(e) => setLimits((l) => ({ ...l, photoroom: e.target.value }))}
+              className={`${inputClass} tnum`}
+            />
+            <span className="hint">1 rasm = 1 kredit</span>
+          </label>
+        </div>
+        {limitsMsg && <p className={`adm-note ${limitsMsg.ok ? "ok" : "err"} whitespace-pre-line`}>{limitsMsg.text}</p>}
+        <div className="flex flex-wrap gap-2 mt-4">
+          <button type="submit" disabled={busy !== null} className={primaryBtn}>
+            {busy === "limits" ? "Saqlanmoqda…" : "Saqlash"}
+          </button>
+          <button type="button" onClick={checkNow} disabled={busy !== null} className={secondaryBtn}>
+            {busy === "credits" ? "Tekshirilmoqda…" : "Hozir tekshirish"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

@@ -9,9 +9,10 @@ interface ProductCardProps {
   liked?: boolean;
   onLike?: () => void;
   onAdd?: () => void;
+  onPhotoTryOn?: () => void;
 }
 
-export function ProductCard({ product, onTryOn, category, isNew, liked, onLike, onAdd }: ProductCardProps) {
+export function ProductCard({ product, onTryOn, category, isNew, liked, onLike, onAdd, onPhotoTryOn }: ProductCardProps) {
   return (
     <article className="pcard group">
       <div className="pcard-media">
@@ -46,6 +47,11 @@ export function ProductCard({ product, onTryOn, category, isNew, liked, onLike, 
             <CameraIcon />
             Kiyib ko&apos;rish
           </button>
+          {onPhotoTryOn && (
+            <button type="button" onClick={onPhotoTryOn} className="pcard-photo" aria-label={`Rasmda kiyib ko'rish: ${product.name}`} title="Rasmda kiyib ko'rish">
+              <PhotoIcon />
+            </button>
+          )}
           {onAdd && (
             <button type="button" onClick={onAdd} className="pcard-add" aria-label={`Savatga qo'shish: ${product.name}`}>
               <BagIcon />
@@ -69,6 +75,16 @@ function CameraIcon() {
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
       <path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.6l1.4-2h7l1.4 2h1.6A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z" />
       <circle cx="12" cy="13" r="3.6" />
+    </svg>
+  );
+}
+
+function PhotoIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <circle cx="9" cy="10" r="1.8" />
+      <path d="M20.5 15.5l-5-5L6 19.5" />
     </svg>
   );
 }

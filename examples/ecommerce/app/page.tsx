@@ -6,6 +6,7 @@ import { Product } from "@/lib/products";
 import { DEFAULT_DELIVERY, DeliverySettings, deliveryLine } from "@/lib/settings";
 import { BagIcon, HeartIcon, ProductCard } from "@/components/ProductCard";
 import { TryOnModal } from "@/components/TryOnModal";
+import { PhotoTryOnModal } from "@/components/PhotoTryOnModal";
 import { Cart, DrawerView, ShopDrawer } from "@/components/ShopDrawer";
 
 // Favourites and bag live in this browser only (no accounts yet).
@@ -62,12 +63,15 @@ export default function HomePage() {
   const [toast, setToast] = useState<string | null>(null);
   const [subscribed, setSubscribed] = useState(false);
   const [delivery, setDelivery] = useState<DeliverySettings>(DEFAULT_DELIVERY);
+  const [photoTryOn, setPhotoTryOn] = useState(false);
+  const [photoProduct, setPhotoProduct] = useState<Product | null>(null);
 
   useEffect(() => {
     fetch("/api/settings", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { delivery?: DeliverySettings } | null) => {
+      .then((data: { delivery?: DeliverySettings; photoTryOn?: boolean } | null) => {
         if (data?.delivery) setDelivery(data.delivery);
+        setPhotoTryOn(Boolean(data?.photoTryOn));
       })
       .catch(() => undefined);
   }, []);
@@ -130,6 +134,7 @@ export default function HomePage() {
 
   const bag = Object.values(cart).reduce((n, q) => n + q, 0);
   const closeDrawer = useCallback(() => setDrawer(null), []);
+  const closePhoto = useCallback(() => setPhotoProduct(null), []);
 
   useEffect(() => {
     if (!toast) return;
@@ -456,6 +461,7 @@ export default function HomePage() {
                 onLike={() => toggleLike(product.id)}
                 onAdd={() => addToBag(product)}
                 onTryOn={() => setSelectedProduct(product)}
+                onPhotoTryOn={photoTryOn ? () => setPhotoProduct(product) : undefined}
               />
             ))}
           </div>
@@ -552,6 +558,10 @@ export default function HomePage() {
           onTryOn={(p) => { setDrawer(null); setSelectedProduct(p); }}
           onOrdered={() => setCart({})}
         />
+      )}
+
+      {photoProduct && (
+        <PhotoTryOnModal product={photoProduct} onClose={closePhoto} onAdd={addToBag} />
       )}
 
       {selectedProduct && (

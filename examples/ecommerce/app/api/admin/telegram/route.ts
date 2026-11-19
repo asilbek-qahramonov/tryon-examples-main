@@ -2,13 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAuthenticated, unauthorized } from "@/lib/admin-auth";
 import {
   ValidationError,
+  getAlertThresholds,
   getApiKey,
   getTelegramChatId,
   keyStatus,
+  setAlertThresholds,
   setApiKey,
   setTelegramChatId,
 } from "@/lib/settings-store";
 import { TelegramError, findChats, getBotUsername, sendTelegram } from "@/lib/telegram";
+import { checkCreditAlerts, sendCreditReport } from "@/lib/credit-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +19,7 @@ async function snapshot() {
   const token = getApiKey("telegram");
   let bot: string | null = null;
   if (token) bot = await getBotUsername(token).catch(() => null);
-  return { token: keyStatus("telegram"), chatId: getTelegramChatId(), bot };
+  return { token: keyStatus("telegram"), chatId: getTelegramChatId(), bot, thresholds: getAlertThresholds() };
 }
 
 function fail(err: unknown) {
@@ -32,7 +35,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(await snapshot());
 }
 
-// Body: { token: string } or { chatId: string }. Empty values clear them.
+// Body: { token: string }, { chatId: string } (empty clears) or { thresholds: { decart, photoroom } }.
 export async function PUT(req: NextRequest) {
   if (!isAuthenticated(req)) return unauthorized();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -49,6 +52,8 @@ export async function PUT(req: NextRequest) {
       setApiKey("telegram", token);
     } else if (typeof body.chatId === "string") {
       setTelegramChatId(body.chatId);
+    } else if (body.thresholds && typeof body.thresholds === "object") {
+      setAlertThresholds(body.thresholds as Record<string, unknown>);
     } else {
       return NextResponse.json({ error: "Noto'g'ri so'rov" }, { status: 400 });
     }
@@ -58,7 +63,7 @@ export async function PUT(req: NextRequest) {
   return NextResponse.json(await snapshot());
 }
 
-// Body: { action: "find-chats" } or { action: "test" }.
+// Body: { action: "find-chats" | "test" | "credits" }.
 export async function POST(req: NextRequest) {
   if (!isAuthenticated(req)) return unauthorized();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -68,6 +73,11 @@ export async function POST(req: NextRequest) {
   try {
     if (body.action === "find-chats") {
       return NextResponse.json({ chats: await findChats(token) });
+    }
+    if (body.action === "credits") {
+      const report = await sendCreditReport();
+      void checkCreditAlerts(); // also record the current level, so the next warning fires correctly
+      return NextResponse.json({ ok: true, report });
     }
     if (body.action === "test") {
       await sendTelegram("✅ Sinov xabari: do'kon buyurtmalari shu chatga keladi.");

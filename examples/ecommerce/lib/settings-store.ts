@@ -5,7 +5,14 @@
 import { readFileSync, writeFileSync, mkdirSync, renameSync, unlinkSync } from "fs";
 import path from "path";
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "crypto";
-import { DEFAULT_DELIVERY, DeliverySettings, KeyStatus, SETTINGS_LIMITS } from "./settings";
+import {
+  AlertThresholds,
+  DEFAULT_DELIVERY,
+  DEFAULT_THRESHOLDS,
+  DeliverySettings,
+  KeyStatus,
+  SETTINGS_LIMITS,
+} from "./settings";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
@@ -16,8 +23,14 @@ interface StoredSettings {
   openaiApiKey?: string;
   telegramBotToken?: string;
   telegramChatId?: string;
+  photoroomApiKey?: string;
   delivery?: Partial<DeliverySettings>;
+  alertThresholds?: Partial<AlertThresholds>;
+  // Last credit level each service was reported at, so each alert is sent once.
+  creditAlertState?: Partial<Record<keyof AlertThresholds, CreditLevel>>;
 }
+
+export type CreditLevel = "ok" | "low" | "empty";
 
 export class ValidationError extends Error {}
 
@@ -91,10 +104,20 @@ export function setPassword(password: string): void {
 
 // ---------- API keys ----------
 
-export type KeyName = "decart" | "openai" | "telegram";
+export type KeyName = "decart" | "openai" | "telegram" | "photoroom";
 
-const KEY_FIELD = { decart: "decartApiKey", openai: "openaiApiKey", telegram: "telegramBotToken" } as const;
-const KEY_ENV = { decart: "DECART_API_KEY", openai: "OPENAI_API_KEY", telegram: "TELEGRAM_BOT_TOKEN" } as const;
+const KEY_FIELD = {
+  decart: "decartApiKey",
+  openai: "openaiApiKey",
+  telegram: "telegramBotToken",
+  photoroom: "photoroomApiKey",
+} as const;
+const KEY_ENV = {
+  decart: "DECART_API_KEY",
+  openai: "OPENAI_API_KEY",
+  telegram: "TELEGRAM_BOT_TOKEN",
+  photoroom: "PHOTOROOM_API_KEY",
+} as const;
 
 export function getApiKey(name: KeyName): string | null {
   return read()[KEY_FIELD[name]] || process.env[KEY_ENV[name]] || null;
@@ -137,6 +160,38 @@ export function setTelegramChatId(value: string): void {
   update((s) => {
     if (id) s.telegramChatId = id;
     else delete s.telegramChatId;
+  });
+}
+
+// ---------- credit alerts ----------
+
+export function getAlertThresholds(): AlertThresholds {
+  return { ...DEFAULT_THRESHOLDS, ...read().alertThresholds };
+}
+
+export function setAlertThresholds(input: Record<string, unknown>): AlertThresholds {
+  const whole = (v: unknown, label: string) => {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > 1_000_000) throw new ValidationError(`${label}: 0 yoki undan katta butun son yozing`);
+    return n;
+  };
+  const next: AlertThresholds = {
+    decart: whole(input.decart, "Jonli kiyib ko'rish chegarasi"),
+    photoroom: whole(input.photoroom, "Rasmli kiyib ko'rish chegarasi"),
+  };
+  update((s) => {
+    s.alertThresholds = next;
+  });
+  return next;
+}
+
+export function getCreditAlertState(): Partial<Record<keyof AlertThresholds, CreditLevel>> {
+  return read().creditAlertState ?? {};
+}
+
+export function setCreditAlertLevel(service: keyof AlertThresholds, level: CreditLevel): void {
+  update((s) => {
+    s.creditAlertState = { ...s.creditAlertState, [service]: level };
   });
 }
 

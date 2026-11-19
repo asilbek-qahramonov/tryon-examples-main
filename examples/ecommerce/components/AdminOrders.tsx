@@ -5,14 +5,6 @@ import { ORDER_STATUSES, Order, OrderStatus, formatMoney } from "@/lib/orders";
 
 const POLL_MS = 15_000;
 
-const STATUS_STYLE: Record<OrderStatus, string> = {
-  new: "bg-amber-100 text-amber-800",
-  confirmed: "bg-blue-100 text-blue-800",
-  shipping: "bg-violet-100 text-violet-800",
-  delivered: "bg-green-100 text-green-800",
-  cancelled: "bg-neutral-200 text-neutral-600",
-};
-
 async function readError(res: Response): Promise<string> {
   try {
     const data = await res.json();
@@ -51,6 +43,16 @@ export function useAdminOrders(onUnauthorized: () => void) {
   return { orders, setOrders, error, reload: load, newCount };
 }
 
+// Browsers format the uz-UZ locale poorly ("2026 M11 19"), so spell it out.
+const MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+
+function when(iso: string): string {
+  const d = new Date(iso);
+  const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return `${d.getDate()}-${MONTHS[d.getMonth()]}${sameYear ? "" : ` ${d.getFullYear()}`}, ${time}`;
+}
+
 export function OrdersPanel({
   orders,
   error,
@@ -65,6 +67,7 @@ export function OrdersPanel({
   const [filter, setFilter] = useState<OrderStatus | "all">("all");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   async function changeStatus(order: Order, status: OrderStatus) {
     setSavingId(order.id);
@@ -86,96 +89,105 @@ export function OrdersPanel({
     }
   }
 
-  if (error && !orders) return <p className="text-sm text-red-600">{error}</p>;
-  if (!orders) return <p className="text-sm text-neutral-500">Yuklanmoqda…</p>;
+  if (error && !orders) return <p className="adm-note err">{error}</p>;
+  if (!orders) return <p className="muted text-[14px]">Yuklanmoqda…</p>;
 
   const counts = new Map<string, number>();
   for (const o of orders) counts.set(o.status, (counts.get(o.status) ?? 0) + 1);
-  const shown = filter === "all" ? orders : orders.filter((o) => o.status === filter);
+  const q = query.trim().toLowerCase();
+  const shown = orders.filter(
+    (o) =>
+      (filter === "all" || o.status === filter) &&
+      (!q ||
+        String(o.number).includes(q) ||
+        o.customer.name.toLowerCase().includes(q) ||
+        o.customer.phone.includes(q))
+  );
 
   return (
     <section>
-      <div className="flex flex-wrap gap-2">
-        {[{ id: "all" as const, label: "Hammasi" }, ...ORDER_STATUSES].map((s) => {
-          const n = s.id === "all" ? orders.length : counts.get(s.id) ?? 0;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setFilter(s.id)}
-              className={`text-sm px-3 py-1.5 rounded-full border transition-colors ${
-                filter === s.id ? "bg-neutral-900 text-white border-neutral-900" : "border-neutral-300 hover:bg-neutral-50"
-              }`}
-            >
-              {s.label} <span className="opacity-60">{n}</span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="adm-chips">
+          {[{ id: "all" as const, label: "Hammasi" }, ...ORDER_STATUSES].map((s) => (
+            <button key={s.id} type="button" onClick={() => setFilter(s.id)} className={filter === s.id ? "on" : ""}>
+              {s.label}
+              <span className="tnum">{s.id === "all" ? orders.length : counts.get(s.id) ?? 0}</span>
             </button>
-          );
-        })}
+          ))}
+        </div>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Raqam, ism yoki telefon…"
+          aria-label="Buyurtma qidirish"
+          className="adm-input !mt-0 max-w-[260px] !py-2"
+        />
       </div>
 
-      {notice && <p className="mt-3 text-sm text-red-600">{notice}</p>}
+      {notice && <p className="adm-note err">{notice}</p>}
 
       {shown.length === 0 ? (
-        <p className="mt-6 text-sm text-neutral-500">
-          {orders.length === 0 ? "Hali buyurtma yo'q. Do'konda buyurtma berilsa, shu yerda paydo bo'ladi." : "Bu holatda buyurtma yo'q."}
-        </p>
+        <div className="adm-card mt-5 text-center py-12">
+          <p className="display text-[26px]">{orders.length === 0 ? "Hali buyurtma yo'q" : "Hech narsa topilmadi"}</p>
+          <p className="muted text-[14px] mt-2">
+            {orders.length === 0
+              ? "Do'konda buyurtma berilsa, shu yerda paydo bo'ladi."
+              : "Filtr yoki qidiruvni o'zgartirib ko'ring."}
+          </p>
+        </div>
       ) : (
-        <ul className="mt-4 flex flex-col gap-4">
+        <ul className="mt-5 flex flex-col gap-4">
           {shown.map((o) => (
-            <li key={o.id} className="bg-white border border-neutral-200 rounded-lg p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold">
-                    #{o.number}{" "}
-                    <span className={`ml-1 align-middle text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_STYLE[o.status]}`}>
-                      {ORDER_STATUSES.find((s) => s.id === o.status)?.label}
-                    </span>
-                  </p>
-                  <p className="text-xs text-neutral-500 mt-1">
-                    {new Date(o.createdAt).toLocaleString("uz-UZ", { dateStyle: "medium", timeStyle: "short" })}
-                  </p>
+            <li key={o.id} className={`adm-card !p-0 overflow-hidden ${o.status === "new" ? "ring-1 ring-[#e9c98f]" : ""}`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-[color:var(--line)] bg-[color:var(--paper)]">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="display text-[24px] leading-none tnum">#{o.number}</span>
+                  <span className={`adm-badge ${o.status}`}>{ORDER_STATUSES.find((s) => s.id === o.status)?.label}</span>
+                  <span className="text-[13px] muted">{when(o.createdAt)}</span>
                 </div>
-                <label className="text-sm flex items-center gap-2">
-                  <span className="text-neutral-500">Holat:</span>
-                  <select
-                    value={o.status}
-                    disabled={savingId === o.id}
-                    onChange={(e) => changeStatus(o, e.target.value as OrderStatus)}
-                    className="border border-neutral-300 rounded-md px-2 py-1.5 bg-white disabled:opacity-50"
-                  >
-                    {ORDER_STATUSES.map((s) => (
-                      <option key={s.id} value={s.id}>{s.label}</option>
-                    ))}
-                  </select>
-                </label>
+                <select
+                  value={o.status}
+                  disabled={savingId === o.id}
+                  onChange={(e) => changeStatus(o, e.target.value as OrderStatus)}
+                  className="adm-input !mt-0 !w-auto !py-2 text-[13.5px] bg-white"
+                  aria-label={`#${o.number} holati`}
+                >
+                  {ORDER_STATUSES.map((s) => (
+                    <option key={s.id} value={s.id}>{s.label}</option>
+                  ))}
+                </select>
               </div>
 
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <div className="text-sm">
-                  <p className="font-medium">{o.customer.name}</p>
-                  <a href={`tel:${o.customer.phone}`} className="text-blue-700 hover:underline">{o.customer.phone}</a>
-                  {o.customer.address && <p className="mt-1 text-neutral-700 whitespace-pre-line">{o.customer.address}</p>}
+              <div className="grid gap-6 p-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                <div className="text-[14px] flex flex-col gap-2">
+                  <p className="text-[12px] uppercase tracking-[0.14em] muted">Mijoz</p>
+                  <p className="font-medium text-[15px]">{o.customer.name}</p>
+                  <a href={`tel:${o.customer.phone}`} className="inline-flex items-center gap-2 w-fit underline underline-offset-4 decoration-[color:var(--line)] hover:decoration-[color:var(--ink)] tnum">
+                    📞 {o.customer.phone}
+                  </a>
+                  {o.customer.address && <p className="whitespace-pre-line">📍 {o.customer.address}</p>}
                   {o.customer.comment && (
-                    <p className="mt-2 text-neutral-600 bg-neutral-50 rounded px-2 py-1.5 whitespace-pre-line">
-                      <span className="text-neutral-400">Izoh: </span>{o.customer.comment}
-                    </p>
+                    <p className="whitespace-pre-line rounded-[10px] bg-[color:var(--sand)] px-3 py-2 text-[13.5px]">💬 {o.customer.comment}</p>
                   )}
                 </div>
                 <div>
-                  <ul className="flex flex-col gap-2">
+                  <p className="text-[12px] uppercase tracking-[0.14em] muted">Mahsulotlar</p>
+                  <div className="adm-rows">
                     {o.items.map((i) => (
-                      <li key={i.productId} className="flex items-center gap-3 text-sm">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={i.image} alt="" className="w-9 h-11 object-cover rounded bg-neutral-100 shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">{i.name}</span>
-                        <span className="text-neutral-500 shrink-0">{i.qty} × {formatMoney(i.price)}</span>
-                      </li>
+                      <div key={i.productId} className="adm-row !py-2.5">
+                        <div className="adm-thumb !w-[40px]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={i.image} alt="" />
+                        </div>
+                        <span className="min-w-0 flex-1 text-[14px] truncate">{i.name}</span>
+                        <span className="text-[13.5px] muted tnum shrink-0">{i.qty} × {formatMoney(i.price)}</span>
+                      </div>
                     ))}
-                  </ul>
-                  <dl className="mt-3 pt-3 border-t border-neutral-200 text-sm flex flex-col gap-1">
-                    <div className="flex justify-between"><dt className="text-neutral-500">Mahsulotlar</dt><dd>{formatMoney(o.subtotal)}</dd></div>
-                    <div className="flex justify-between"><dt className="text-neutral-500">Yetkazib berish</dt><dd>{o.delivery === 0 ? "Bepul" : formatMoney(o.delivery)}</dd></div>
-                    <div className="flex justify-between font-semibold"><dt>Jami</dt><dd>{formatMoney(o.total)}</dd></div>
+                  </div>
+                  <dl className="mt-2 pt-3 border-t border-[color:var(--line)] text-[13.5px] flex flex-col gap-1">
+                    <div className="flex justify-between"><dt className="muted">Mahsulotlar</dt><dd className="tnum">{formatMoney(o.subtotal)}</dd></div>
+                    <div className="flex justify-between"><dt className="muted">Yetkazib berish</dt><dd className="tnum">{o.delivery === 0 ? "Bepul" : formatMoney(o.delivery)}</dd></div>
+                    <div className="flex justify-between text-[16px] font-medium mt-1"><dt>Jami</dt><dd className="tnum">{formatMoney(o.total)}</dd></div>
                   </dl>
                 </div>
               </div>

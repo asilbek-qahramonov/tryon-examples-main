@@ -1,8 +1,13 @@
 import { createDecartClient } from "@decartai/sdk";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getApiKey } from "@/lib/settings-store";
+import { checkCreditAlerts, startCreditAlertTimer } from "@/lib/credit-alerts";
 
 export async function POST() {
+  // Each live session spends credits: re-check the balance once we've answered.
+  startCreditAlertTimer();
+  after(() => checkCreditAlerts());
+
   const apiKey = getApiKey("decart");
   if (!apiKey) {
     return NextResponse.json(

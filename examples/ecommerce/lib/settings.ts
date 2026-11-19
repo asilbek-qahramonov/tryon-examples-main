@@ -30,6 +30,22 @@ export interface KeyStatus {
   last4: string | null;
 }
 
+// Credit levels that trigger a Telegram warning (see lib/credit-alerts.ts).
+export interface AlertThresholds {
+  decart: number; // credits; live try-on uses 2 per second
+  photoroom: number; // credits; 1 per photo
+}
+
+export const DEFAULT_THRESHOLDS: AlertThresholds = { decart: 300, photoroom: 3 };
+
+// 323 s -> "5 daq 23 s"
+export function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  if (m === 0) return `${s} s`;
+  return s ? `${m} daq ${s} s` : `${m} daq`;
+}
+
 // Shared by the bag (client) and order creation (server) so totals always match.
 export function deliveryFee(subtotal: number, d: DeliverySettings): number {
   if (!d.enabled || subtotal === 0) return 0;

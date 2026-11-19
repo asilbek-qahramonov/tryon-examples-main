@@ -12,6 +12,9 @@ import { enterFullscreen, exitFullscreen } from "@/lib/fullscreen";
 // floating on top; wider screens keep the stage + side panel layout.
 const COMPACT_QUERY = "(max-width: 1023px)";
 
+// Seconds of live try-on per session (Decart bills 2 credits a second).
+const LIVE_LIMIT_S = 60;
+
 function useCompact(): boolean {
   // The modal only renders after a tap, never on the server, so window is safe here.
   const [compact, setCompact] = useState(() => window.matchMedia(COMPACT_QUERY).matches);
@@ -176,15 +179,15 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
     if (phase === "live" && status === "error") disconnect();
   }, [phase, status, disconnect]);
 
-  // On a phone, hide the browser bars. The card tap that opened the modal
-  // still counts as the user gesture the Fullscreen API asks for.
+  // Hide the browser bars on every screen (phones, desktops, mirror displays).
+  // The tap that opened the modal still counts as the user gesture the
+  // Fullscreen API asks for.
   useEffect(() => {
-    if (!compact) return;
     void enterFullscreen();
     return () => {
       void exitFullscreen();
     };
-  }, [compact]);
+  }, []);
 
   const handleClose = () => {
     disconnect();
@@ -197,6 +200,39 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
     disconnect();
     setRemoteReady(false);
     setAttempt((a) => a + 1);
+  };
+
+  // Live try-on bills per second, so each session stops after LIVE_LIMIT_S.
+  // The clock starts once Decart is connected, not while the camera aligns.
+  const [timeUp, setTimeUp] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const sessionStartRef = useRef<number | null>(null);
+  const sessionRunning = phase === "live" && !timeUp && (status === "connected" || status === "generating");
+
+  useEffect(() => {
+    if (!sessionRunning) return;
+    sessionStartRef.current ??= Date.now();
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [sessionRunning]);
+
+  const secondsLeft =
+    sessionStartRef.current === null
+      ? LIVE_LIMIT_S
+      : Math.max(0, LIVE_LIMIT_S - Math.floor((now - sessionStartRef.current) / 1000));
+
+  useEffect(() => {
+    if (sessionRunning && secondsLeft === 0) {
+      setTimeUp(true);
+      disconnect(); // stop spending credits right away
+    }
+  }, [sessionRunning, secondsLeft, disconnect]);
+
+  const handleExtend = () => {
+    sessionStartRef.current = null;
+    setTimeUp(false);
+    handleRetry();
   };
 
   const handlePromptSubmit = () => {
@@ -221,7 +257,8 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
     statusLabel = framing.failed
       ? "Qolipga turing va \"Boshlash\"ni bosing"
       : HINTS[framing.hint];
-  } else if (failed) statusLabel = "Ulanishda xatolik";
+  } else if (timeUp) statusLabel = "Vaqt tugadi";
+  else if (failed) statusLabel = "Ulanishda xatolik";
   else if (remoteReady && status === "generating") statusLabel = "Jonli";
   else if (status === "reconnecting") statusLabel = "Qayta ulanmoqda…";
   else statusLabel = "Kiyim kiydirilmoqda…";
@@ -259,11 +296,7 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
 
   return (
     <div
-      className={
-        compact
-          ? "tm-back fixed inset-0 z-50 bg-black"
-          : "tm-back fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,11,13,0.78)] backdrop-blur-md p-6 lg:p-10"
-      }
+      className="tm-back fixed inset-0 z-50 bg-black"
       role="dialog"
       aria-modal="true"
       aria-label={`Kiyib ko'rish: ${product.name}`}
@@ -272,19 +305,20 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
         className={
           compact
             ? "relative w-full h-[100dvh] overflow-hidden bg-black text-[color:var(--fg)]"
-            : "tm-panel relative w-full max-w-6xl max-h-full overflow-y-auto rounded-[18px] bg-[color:var(--graphite)] text-[color:var(--fg)] shadow-[0_40px_80px_-20px_rgba(0,0,0,0.7)] ring-1 ring-[color:var(--line)] grid content-start lg:grid-cols-[minmax(0,1fr)_340px]"
+            : "tm-panel relative w-full h-[100dvh] overflow-hidden bg-[color:var(--graphite)] text-[color:var(--fg)] grid grid-cols-[minmax(0,1fr)_360px]"
         }
       >
         {/* ---------- stage ---------- */}
-        <div className={compact ? "absolute inset-0 bg-black" : "relative bg-black rounded-tl-[18px] lg:rounded-l-[18px] overflow-hidden"}>
+        <div className={compact ? "absolute inset-0 bg-black" : "relative h-full bg-black overflow-hidden flex items-center justify-center"}>
           <div
-            className={compact ? "relative w-full h-full overflow-hidden" : "relative mx-auto overflow-hidden"}
+            className={compact ? "relative w-full h-full overflow-hidden" : "relative overflow-hidden"}
             style={
               compact
                 ? undefined
                 : {
+                    // As large as the screen allows while keeping the camera's own shape.
                     aspectRatio: videoAspect,
-                    width: `min(100%, calc((100dvh - 7rem) * ${videoAspect}))`,
+                    width: `min(100%, calc(100dvh * ${videoAspect}))`,
                   }
             }
           >
@@ -384,13 +418,38 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
               </div>
             )}
 
-            {liveNow && (
+            {liveNow && !timeUp && (
               <div
-                className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-black/55 text-white text-[12px] font-medium tracking-[0.12em] uppercase px-3.5 py-2"
+                className={`absolute top-4 left-4 flex items-center gap-2 rounded-full text-white text-[12px] font-medium tracking-[0.12em] uppercase px-3.5 py-2 transition-colors ${
+                  secondsLeft <= 10 ? "bg-[rgba(196,64,48,0.85)]" : "bg-black/55"
+                }`}
                 style={compact ? { top: "calc(env(safe-area-inset-top) + 92px)" } : undefined}
+                aria-live={secondsLeft <= 10 ? "polite" : "off"}
               >
                 <span className="live-dot" />
                 Jonli
+                <span className="tnum normal-case tracking-normal opacity-90">
+                  · {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
+                </span>
+              </div>
+            )}
+
+            {timeUp && (
+              <div className="absolute inset-0 z-[5] grid place-items-center bg-black/70 backdrop-blur-[2px] p-6 text-center">
+                <div className="max-w-[340px]">
+                  <p className="display text-white text-[30px] leading-tight">Vaqt tugadi</p>
+                  <p className="mt-2 text-[14px] leading-[1.6] text-white/75">
+                    Jonli ko&apos;rish {LIVE_LIMIT_S} soniya davom etadi. Yana ko&apos;rmoqchi bo&apos;lsangiz, davom ettiring.
+                  </p>
+                  <div className="mt-6 flex flex-wrap justify-center gap-3">
+                    <button type="button" onClick={handleExtend} className="btn sm">
+                      Yana {LIVE_LIMIT_S} soniya
+                    </button>
+                    <button type="button" onClick={handleClose} className="btn ghost sm text-white">
+                      Yopish
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -440,7 +499,7 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
 
         {/* ---------- side panel ---------- */}
         {!compact && (
-        <aside className="relative flex flex-col p-6 lg:p-7 lg:border-l border-[color:var(--line)]">
+        <aside className="relative h-full overflow-y-auto flex flex-col p-7 border-l border-[color:var(--line)]">
           <button
             type="button"
             onClick={handleClose}
