@@ -109,6 +109,13 @@ export default function AdminPage() {
 
 // ---------- shell ----------
 
+
+// On desktop the content column scrolls (the window doesn't); on phones the window does.
+function scrollAdminTop(behavior: ScrollBehavior = "auto") {
+  document.querySelector(".adm-col")?.scrollTo({ top: 0, behavior });
+  window.scrollTo({ top: 0, behavior });
+}
+
 const TABS = [
   { id: "overview", label: "Bosh sahifa", title: "Xush kelibsiz", sub: "Do'koningizning bugungi holati bir qarashda.", icon: <IconHome /> },
   { id: "orders", label: "Buyurtmalar", title: "Buyurtmalar", sub: "Yangi buyurtmalar har 15 soniyada o'zi yangilanadi.", icon: <IconBox /> },
@@ -133,7 +140,7 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
 
   function go(id: TabId) {
     setTab(id);
-    window.scrollTo({ top: 0 });
+    scrollAdminTop();
   }
 
   // Saving an OpenAI key turns the "write prompt from image" button on or off.
@@ -185,7 +192,7 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
         </div>
       </aside>
 
-      <div className="min-w-0">
+      <div className="adm-col min-w-0">
         {/* phone top bar */}
         <header className="adm-top">
           <div className="adm-top-row">
@@ -588,7 +595,7 @@ function Dashboard({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
                       onClick={() => {
                         setEditing(p);
                         setNotice(null);
-                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        scrollAdminTop("smooth");
                       }}
                       className="adm-btn ghost sm flex-1"
                     >

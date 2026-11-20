@@ -515,6 +515,31 @@ export default function HomePage() {
             <p className="mt-4 max-w-[300px] text-[14px] leading-[1.6] text-white/60">
               Kiyimni sotib olishdan oldin o&apos;zingizda ko&apos;ring — real vaqtda, o&apos;z kamerangizda.
             </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <a
+                href="https://codersteam.uz/uz"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-[14px] font-medium text-[color:var(--coal)] transition-opacity hover:opacity-85"
+              >
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
+                </svg>
+                codersteam.uz
+              </a>
+              <a
+                href="https://t.me/+463o7Rd5C8AxNmYy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#229ED9] px-5 py-2.5 text-[14px] font-medium text-white transition-opacity hover:opacity-85"
+              >
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+                  <path d="M21.4 4.2 2.9 11.3c-1.3.5-1.2 1.2-.2 1.5l4.7 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.5l2.3-2.2 4.7 3.5c.9.5 1.5.2 1.7-.8l3.1-14.6c.3-1.3-.5-1.9-1.4-1.5zM8.6 14l9-5.7c.4-.3.8-.1.5.2l-7.6 6.9-.3 3.2z" />
+                </svg>
+                Telegram
+              </a>
+            </div>
           </div>
           {FOOTER_COLS.map((col) => (
             <div key={col.title}>

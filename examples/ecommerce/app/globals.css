@@ -378,7 +378,15 @@ html:has(.adm) { background: #faf8f5; }
 
 /* layout */
 .adm-shell { display: grid; min-height: 100vh; }
-@media (min-width: 1024px) { .adm-shell { grid-template-columns: 264px minmax(0, 1fr); } }
+@media (min-width: 1024px) {
+  /* Desktop: the window never scrolls, so the sidebar can't move; only the content column scrolls. */
+  body:has(.adm-shell) { overflow: hidden; }
+  .adm-shell {
+    grid-template-columns: 264px minmax(0, 1fr);
+    position: relative; height: 100vh; height: 100dvh; min-height: 0; overflow: hidden;
+  }
+  .adm-col { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+}
 /* Pinned to the viewport and never scrolls; contents tighten on short screens. */
 .adm-side {
   position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; display: none; flex-direction: column; gap: 6px;
