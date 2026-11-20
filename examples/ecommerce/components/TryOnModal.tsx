@@ -13,7 +13,7 @@ import { enterFullscreen, exitFullscreen } from "@/lib/fullscreen";
 const COMPACT_QUERY = "(max-width: 1023px)";
 
 // Seconds of live try-on per session (Decart bills 2 credits a second).
-const LIVE_LIMIT_S = 60;
+const LIVE_LIMIT_S = 30;
 
 function useCompact(): boolean {
   // The modal only renders after a tap, never on the server, so window is safe here.

@@ -31,6 +31,15 @@ interface TryOnViewProps {
   onDismissFitWarning: () => void;
   onSwitchCamera: () => void;
   onExit: () => void;
+  /** Seconds left in this live session, or null before it has started. */
+  secondsLeft: number | null;
+  timeUp: boolean;
+  limitSeconds: number;
+  onExtend: () => void;
+}
+
+function formatClock(s: number) {
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 function Spinner() {
@@ -63,6 +72,10 @@ export function TryOnView({
   onDismissFitWarning,
   onSwitchCamera,
   onExit,
+  secondsLeft,
+  timeUp,
+  limitSeconds,
+  onExtend,
 }: TryOnViewProps) {
   const localVideoElRef = useRef<HTMLVideoElement | null>(null);
 
@@ -169,6 +182,42 @@ export function TryOnView({
           style={{ top: "calc(env(safe-area-inset-top) + 12px)" }}
         >
           <ConnectionQualityBadge report={quality} />
+        </div>
+      )}
+
+      {/* Session countdown */}
+      {secondsLeft !== null && !timeUp && (
+        <div
+          className={`absolute left-1/2 -translate-x-1/2 z-20 rounded-full px-3 py-1 text-sm font-semibold tabular-nums backdrop-blur-sm ${
+            secondsLeft <= 10 ? "bg-red-500/85 text-white" : "bg-black/50 text-white/90"
+          }`}
+          style={{ top: "calc(env(safe-area-inset-top) + 48px)" }}
+        >
+          {formatClock(secondsLeft)}
+        </div>
+      )}
+
+      {/* Time limit reached: the session is closed, nothing is billed */}
+      {timeUp && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/75 px-8">
+          <div className="text-center max-w-xs">
+            <p className="text-white text-xl font-semibold">Vaqt tugadi</p>
+            <p className="text-white/60 text-sm mt-2 leading-relaxed">
+              Jonli kiyib ko&apos;rish {limitSeconds} soniya bilan cheklangan.
+            </p>
+            <button
+              onClick={onExtend}
+              className="mt-6 w-full px-6 py-3 bg-white text-black rounded-full text-sm font-semibold active:bg-white/80"
+            >
+              Yana {limitSeconds} soniya
+            </button>
+            <button
+              onClick={onExit}
+              className="mt-3 w-full px-6 py-3 border border-white/30 text-white rounded-full text-sm font-medium active:bg-white/10"
+            >
+              Chiqish
+            </button>
+          </div>
         </div>
       )}
 

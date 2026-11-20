@@ -16,6 +16,9 @@ import { TryOnView } from "@/components/TryOnView";
 
 type Phase = "start" | "preflight" | "tryon";
 
+// Live try-on is billed per second, so each session is capped.
+const LIVE_LIMIT_S = 30;
+
 export default function MobileTryOnPage() {
   const [phase, setPhase] = useState<Phase>("start");
   const [preflight, setPreflight] = useState<ConnectivityReport | null>(null);
@@ -23,6 +26,11 @@ export default function MobileTryOnPage() {
   const [selectedOutfit, setSelectedOutfit] = useState<Outfit | null>(null);
   const [processingStatus, setProcessingStatus] = useState<string | null>(null);
   const [hasRemoteStream, setHasRemoteStream] = useState(false);
+  // Session timer: starts on the first live frame, survives camera flips.
+  const [sessionStart, setSessionStart] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [timeUp, setTimeUp] = useState(false);
+  const timeUpRef = useRef(false);
 
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const tokenRef = useRef<string | null>(null);
@@ -102,6 +110,7 @@ export default function MobileTryOnPage() {
 
   const startSession = useCallback(
     async (cameraStream: MediaStream) => {
+      if (timeUpRef.current) return null;
       // Client tokens are short-lived, so every new connection gets a fresh one.
       const token = await fetchToken();
       tokenRef.current = token;
@@ -149,11 +158,54 @@ export default function MobileTryOnPage() {
     if (rtClient && selectedOutfit) await applyOutfit(selectedOutfit);
   }, [disconnect, switchCamera, startSession, selectedOutfit, applyOutfit]);
 
+  // --- 60-second limit -------------------------------------------------------
+
+  const isLive = status === "connected" || status === "generating";
+
+  useEffect(() => {
+    if (phase === "tryon" && isLive && !timeUp && sessionStart === null) {
+      const t = Date.now();
+      setSessionStart(t);
+      setNow(t);
+    }
+  }, [phase, isLive, timeUp, sessionStart]);
+
+  useEffect(() => {
+    if (sessionStart === null || timeUp) return;
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [sessionStart, timeUp]);
+
+  const secondsLeft =
+    sessionStart === null ? LIVE_LIMIT_S : Math.max(0, LIVE_LIMIT_S - Math.floor((now - sessionStart) / 1000));
+
+  useEffect(() => {
+    if (sessionStart === null || timeUp || secondsLeft > 0) return;
+    timeUpRef.current = true;
+    setTimeUp(true);
+    disconnect();
+    setHasRemoteStream(false);
+    setProcessingStatus(null);
+  }, [sessionStart, timeUp, secondsLeft, disconnect]);
+
+  const handleExtend = useCallback(async () => {
+    timeUpRef.current = false;
+    setTimeUp(false);
+    setSessionStart(null);
+    const cameraStream = stream ?? (await startCamera());
+    if (!cameraStream) return;
+    const rtClient = await startSession(cameraStream);
+    if (rtClient) await applyOutfit(selectedOutfit ?? OUTFITS[0]);
+  }, [stream, startCamera, startSession, applyOutfit, selectedOutfit]);
+
   const exit = useCallback(() => {
     preflightRunRef.current += 1;
     disconnect();
     stopCamera();
     void exitFullscreen();
+    timeUpRef.current = false;
+    setTimeUp(false);
+    setSessionStart(null);
     setHasRemoteStream(false);
     setSelectedOutfit(null);
     setProcessingStatus(null);
@@ -208,6 +260,10 @@ export default function MobileTryOnPage() {
       onDismissFitWarning={dismissFitWarning}
       onSwitchCamera={handleSwitchCamera}
       onExit={exit}
+      secondsLeft={sessionStart === null ? null : secondsLeft}
+      timeUp={timeUp}
+      limitSeconds={LIVE_LIMIT_S}
+      onExtend={handleExtend}
     />
   );
 }
