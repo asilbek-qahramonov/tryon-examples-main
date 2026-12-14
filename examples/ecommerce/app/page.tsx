@@ -221,7 +221,7 @@ export default function HomePage() {
     <main className="store shop">
       {/* ============ ANNOUNCEMENT ============ */}
       <div className="announce">
-        <span>Har bir kiyimni xarid qilishdan oldin kamerada kiyib ko&apos;ring</span>
+        <span>Har bir kiyimni xarid qilishdan oldin kamerada kiyib ko&apos;ring.</span>
         {announceDelivery && (
           <>
             <span className="hidden md:inline opacity-50">·</span>
