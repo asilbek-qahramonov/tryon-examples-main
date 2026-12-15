@@ -185,7 +185,7 @@ export function DeliveryPanel({
 
 const KEY_INFO = {
   decart: {
-    title: "Decart API kaliti",
+    title: "SnapFit API kaliti",
     hint: "Kiyib ko'rish uchun majburiy. platform.decart.ai → API Keys bo'limidan olinadi.",
     placeholder: "dct_…",
   },

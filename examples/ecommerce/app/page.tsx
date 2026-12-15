@@ -173,7 +173,7 @@ export default function HomePage() {
   const perks = PERKS.flatMap((perk) => {
     if (perk.id !== "delivery") return [perk];
     if (!delivery.enabled) return [];
-    const free = delivery.freeFrom > 0 || delivery.price === 0;
+    const free = delivery.freeFrom > 0 ||   delivery.price === 0;
     const text = [
       delivery.freeFrom > 0 ? `$${delivery.freeFrom} dan yuqori` : delivery.price > 0 ? `$${delivery.price}` : null,
       delivery.days,
@@ -254,7 +254,7 @@ export default function HomePage() {
           </div>
 
           <a href="#top" className="logo" aria-label="Bosh sahifa">
-            DECART
+            SnapFit
             <small>atelier</small>
           </a>
 
@@ -511,7 +511,7 @@ export default function HomePage() {
       <footer className="shop-footer px-site pt-16 pb-8">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
-            <span className="logo !items-start">DECART<small>atelier</small></span>
+            <span className="logo !items-start">SnapFit<small>atelier</small></span>
             <p className="mt-4 max-w-[300px] text-[14px] leading-[1.6] text-white/60">
               Kiyimni sotib olishdan oldin o&apos;zingizda ko&apos;ring — real vaqtda, o&apos;z kamerangizda.
             </p>
@@ -553,8 +553,8 @@ export default function HomePage() {
           ))}
         </div>
         <div className="mt-14 pt-6 border-t border-white/10 flex flex-wrap justify-between gap-3 text-[13px] text-white/45">
-          <span>© 2026 Decart atelier</span>
-          <span>Virtual kiyib ko&apos;rish — Decart AI</span>
+          <span>© 2026 SnapFit atelier</span>
+          <span>Virtual kiyib ko&apos;rish — SnapFit AI</span>
         </div>
       </footer>
 

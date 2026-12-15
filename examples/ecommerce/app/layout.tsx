@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Virtual Try-On",
   description:
-    "Add real-time virtual try-on to your product pages with Decart",
+    "Add real-time virtual try-on to your product pages with SnapFit",
 };
 
 export default function RootLayout({

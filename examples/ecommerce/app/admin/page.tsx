@@ -92,7 +92,7 @@ export default function AdminPage() {
       <div className="adm-login">
         {sessionError ? (
           <div className="adm-card text-center">
-            <p className="adm-brand">DECART</p>
+            <p className="adm-brand">SnapFit</p>
             <p className="adm-note err mt-6">Server bilan bog&apos;lanib bo&apos;lmadi. Sahifani yangilang.</p>
           </div>
         ) : !session ? (
@@ -161,7 +161,7 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
       {/* desktop sidebar */}
       <aside className="adm-side">
         <div className="adm-brand">
-          DECART
+          SnapFit
           <small>Boshqaruv paneli</small>
         </div>
         <nav className="adm-nav" aria-label="Bo'limlar">{TABS.map(navButton)}</nav>
@@ -196,7 +196,7 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
         {/* phone top bar */}
         <header className="adm-top">
           <div className="adm-top-row">
-            <div className="adm-brand">DECART<small>admin</small></div>
+            <div className="adm-brand">SnapFit<small>admin</small></div>
             <div className="flex items-center gap-1">
               <a href="/" className="adm-side-link" aria-label="Do'konni ochish"><IconStore /></a>
               <button type="button" onClick={logout} className="adm-side-link" aria-label="Chiqish"><IconLogout /></button>
@@ -301,7 +301,7 @@ function Overview({ orders, settingsData, onGo }: { orders: Order[] | null; sett
   const keys = settingsData?.keys;
   const services: { name: string; on: boolean; note: string; tab: TabId }[] = [
     {
-      name: "Jonli kiyib ko'rish (Decart)",
+      name: "Jonli kiyib ko'rish (SnapFit)",
       on: Boolean(keys?.decart.source),
       note: settingsData?.decartCredits
         ? `≈ ${formatDuration(settingsData.decartCredits.seconds)} qoldi (${settingsData.decartCredits.credits} kredit)`
@@ -407,7 +407,7 @@ function Overview({ orders, settingsData, onGo }: { orders: Order[] | null; sett
 function NotConfigured() {
   return (
     <div className="adm-card">
-      <p className="adm-brand">DECART</p>
+      <p className="adm-brand">SnapFit</p>
       <h1 className="text-[18px] font-medium mt-6">Admin paneli yoqilmagan</h1>
       <p className="text-[14px] muted mt-2">
         <code>.env.local</code> fayliga quyidagi qatorni qo&apos;shing va serverni qayta ishga tushiring:
@@ -451,7 +451,7 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
 
   return (
     <form onSubmit={submit} className="adm-card adm-fade">
-      <p className="adm-brand">DECART</p>
+      <p className="adm-brand">SnapFit</p>
       <p className="text-center text-[12px] tracking-[0.2em] uppercase muted mt-2">Boshqaruv paneli</p>
       <h1 className="display text-[28px] text-center mt-8">Xush kelibsiz</h1>
       <p className="text-center text-[14px] muted mt-1">Davom etish uchun admin parolini kiriting</p>

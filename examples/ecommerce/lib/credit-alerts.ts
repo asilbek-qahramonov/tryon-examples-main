@@ -37,7 +37,7 @@ function describe(r: Reading): string {
     : `${r.credits} kredit (${r.credits} ta rasm)`;
 }
 
-const NAME = { decart: "Jonli kiyib ko'rish (Decart)", photoroom: "Rasmli kiyib ko'rish (Photoroom)" } as const;
+const NAME = { decart: "Jonli kiyib ko'rish (SnapFit)", photoroom: "Rasmli kiyib ko'rish (Photoroom)" } as const;
 const TOP_UP = { decart: "platform.decart.ai", photoroom: "app.photoroom.com" } as const;
 
 function message(r: Reading, level: CreditLevel, threshold: number): string {

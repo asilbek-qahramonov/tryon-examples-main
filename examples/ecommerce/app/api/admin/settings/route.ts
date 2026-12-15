@@ -57,7 +57,7 @@ export async function PUT(req: NextRequest) {
         try {
           await createDecartClient({ apiKey: value }).tokens.create();
         } catch {
-          throw new ValidationError("Decart bu kalitni qabul qilmadi. Kalitni tekshirib qayta kiriting");
+          throw new ValidationError("SnapFit bu kalitni qabul qilmadi. Kalitni tekshirib qayta kiriting");
         }
       }
       setApiKey(body.key, value);

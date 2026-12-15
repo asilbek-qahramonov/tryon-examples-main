@@ -16,7 +16,7 @@ export function StartScreen({ onStart }: StartScreenProps) {
       }}
     >
       <div className="text-center">
-        <p className="text-white/40 text-xs uppercase tracking-[0.2em]">Decart</p>
+        <p className="text-white/40 text-xs uppercase tracking-[0.2em]">SnapFit</p>
         <h1 className="text-white text-3xl font-semibold mt-2">Try the full look</h1>
         <p className="text-white/60 text-sm mt-3 max-w-[300px] mx-auto leading-relaxed">
           Two complete outfits, live on your camera. We check your connection first so the

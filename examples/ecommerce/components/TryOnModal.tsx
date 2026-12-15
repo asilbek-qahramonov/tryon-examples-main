@@ -3,7 +3,7 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { GarmentZone, Product, garmentZone } from "@/lib/products";
 import { useCamera } from "@/hooks/useCamera";
-import { useDecartRealtime } from "@/hooks/useDecartRealtime";
+import { PROVIDER, useDecartRealtime } from "@/hooks/useDecartRealtime";
 import { FramingHint, usePoseFraming } from "@/hooks/usePoseFraming";
 import { urlToImageBlob, resizeImageBlob } from "@/lib/image-utils";
 import { enterFullscreen, exitFullscreen } from "@/lib/fullscreen";
@@ -51,7 +51,7 @@ const HINTS: Record<FramingHint, string> = {
 
 function friendlyError(message: string): string {
   if (/credit/i.test(message)) {
-    return "Decart hisobida kredit tugagan. Hisobni to'ldiring va qayta urinib ko'ring.";
+    return "SnapFit hisobida kredit tugagan. Hisobni to'ldiring va qayta urinib ko'ring.";
   }
   if (isCameraBusy(message)) {
     return "Kamera boshqa dasturda band.";
@@ -143,14 +143,22 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
 
     async function start(mediaStream: MediaStream) {
       try {
-        const res = await fetch("/api/tokens", { method: "POST" });
-        if (!res.ok) throw new Error(`Token olinmadi (${res.status})`);
-        const { apiKey } = await res.json();
+        let apiKey = "";
+        let initialImage: Blob | null = null;
+        if (PROVIDER === "ikawn") {
+          // iKawn opens its session itself (via /api/ikawn/session) and wants the garment up front.
+          initialImage = await garmentPromiseRef.current!;
+        } else {
+          const res = await fetch("/api/tokens", { method: "POST" });
+          if (!res.ok) throw new Error(`Token olinmadi (${res.status})`);
+          ({ apiKey } = await res.json());
+        }
         if (cancelled) return;
 
         const rtClient = await connect({
           apiKey,
           stream: mediaStream,
+          initialImage,
           onRemoteStream: handleRemoteStream,
         });
         if (!rtClient || cancelled) return;
