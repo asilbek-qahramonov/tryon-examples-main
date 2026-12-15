@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createDecartClient } from "@decartai/sdk";
-import { isAuthenticated, unauthorized } from "@/lib/admin-auth";
+import { isAuthenticated, isSuperadmin, superUnauthorized, unauthorized } from "@/lib/admin-auth";
 import {
   ValidationError,
   getDelivery,
@@ -44,6 +44,7 @@ export async function PUT(req: NextRequest) {
     if (body.delivery && typeof body.delivery === "object") {
       setDelivery(body.delivery as Record<string, unknown>);
     } else if (body.key === "decart" || body.key === "openai" || body.key === "photoroom") {
+      if (!isSuperadmin(req)) return superUnauthorized();
       const value = typeof body.value === "string" ? body.value.trim() : "";
       if (value && body.key === "photoroom") {
         try {

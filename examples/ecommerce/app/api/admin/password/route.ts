@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkPassword, isAuthenticated, setSessionCookie, unauthorized } from "@/lib/admin-auth";
+import { adminIdentity, checkPassword, setSessionCookie, unauthorized } from "@/lib/admin-auth";
+import { findAccount, setAccountPassword } from "@/lib/saas-store";
+import { verifyPasswordHash } from "@/lib/settings-store";
 import { ValidationError, setPassword } from "@/lib/settings-store";
 
 export async function POST(req: NextRequest) {
-  if (!isAuthenticated(req)) return unauthorized();
+  const who = adminIdentity(req);
+  if (!who) return unauthorized();
 
   let current = "";
   let next = "";
@@ -13,6 +16,21 @@ export async function POST(req: NextRequest) {
     next = typeof body?.next === "string" ? body.next : "";
   } catch {
     // fall through with empty values
+  }
+
+  if (who.kind === "account") {
+    const acc = findAccount(who.accountId);
+    if (!acc || !verifyPasswordHash(current, acc.passwordHash)) {
+      await new Promise((r) => setTimeout(r, 800));
+      return NextResponse.json({ error: "Joriy parol noto'g'ri" }, { status: 400 });
+    }
+    if (next.length < 8 || next.length > 128) {
+      return NextResponse.json({ error: "Yangi parol kamida 8 belgi bo'lishi kerak" }, { status: 400 });
+    }
+    setAccountPassword(who.accountId, next);
+    const r = NextResponse.json({ ok: true });
+    setSessionCookie(req, r, who.accountId);
+    return r;
   }
 
   if (!checkPassword(current)) {

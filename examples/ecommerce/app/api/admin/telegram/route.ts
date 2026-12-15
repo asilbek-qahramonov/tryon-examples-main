@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAuthenticated, unauthorized } from "@/lib/admin-auth";
+import { isSuperadmin, superUnauthorized } from "@/lib/admin-auth";
 import {
   ValidationError,
   getAlertThresholds,
@@ -31,13 +31,13 @@ function fail(err: unknown) {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isAuthenticated(req)) return unauthorized();
+  if (!isSuperadmin(req)) return superUnauthorized();
   return NextResponse.json(await snapshot());
 }
 
 // Body: { token: string }, { chatId: string } (empty clears) or { thresholds: { decart, photoroom } }.
 export async function PUT(req: NextRequest) {
-  if (!isAuthenticated(req)) return unauthorized();
+  if (!isSuperadmin(req)) return superUnauthorized();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 
   try {
@@ -65,7 +65,7 @@ export async function PUT(req: NextRequest) {
 
 // Body: { action: "find-chats" | "test" | "credits" }.
 export async function POST(req: NextRequest) {
-  if (!isAuthenticated(req)) return unauthorized();
+  if (!isSuperadmin(req)) return superUnauthorized();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const token = getApiKey("telegram");
   if (!token) return NextResponse.json({ error: "Avval bot tokenini saqlang" }, { status: 400 });

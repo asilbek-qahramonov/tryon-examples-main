@@ -3,15 +3,22 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PRODUCT_LIMITS, Product } from "@/lib/products";
 import { ORDER_STATUSES, Order, formatMoney } from "@/lib/orders";
-import { DeliveryPanel, KeysPanel, PasswordPanel, useAdminSettings } from "@/components/AdminSettings";
-import { formatDuration } from "@/lib/settings";
+import { DeliveryPanel, PasswordPanel, useAdminSettings } from "@/components/AdminSettings";
 import { OrdersPanel, useAdminOrders } from "@/components/AdminOrders";
-import { TelegramPanel } from "@/components/AdminTelegram";
+
+interface StoreInfo {
+  name: string;
+  login: string;
+  plan: string;
+  paidUntil: string;
+}
 
 interface Session {
   configured: boolean;
   authenticated: boolean;
   autoPrompt: boolean;
+  role?: "owner" | "account" | "superadmin" | null;
+  store?: StoreInfo | null;
 }
 
 interface FormState {
@@ -82,7 +89,7 @@ export default function AdminPage() {
   if (session?.configured && session.authenticated) {
     return (
       <main className="adm">
-        <AdminHome autoPrompt={session.autoPrompt} onLogout={loadSession} />
+        <AdminHome autoPrompt={session.autoPrompt} store={session.store ?? null} onLogout={loadSession} />
       </main>
     );
   }
@@ -121,13 +128,11 @@ const TABS = [
   { id: "orders", label: "Buyurtmalar", title: "Buyurtmalar", sub: "Yangi buyurtmalar har 15 soniyada o'zi yangilanadi.", icon: <IconBox /> },
   { id: "products", label: "Mahsulotlar", title: "Mahsulotlar", sub: "Katalogga kiyim qo'shing, tahrirlang yoki o'chiring.", icon: <IconTag /> },
   { id: "delivery", label: "Yetkazib berish", title: "Yetkazib berish", sub: "Narx, bepul chegara, muddat va hudud.", icon: <IconTruck /> },
-  { id: "telegram", label: "Telegram", title: "Telegram xabarlari", sub: "Har bir yangi buyurtma botga keladi.", icon: <IconSend /> },
-  { id: "keys", label: "API kalitlar", title: "API kalitlar", sub: "Jonli va rasmli kiyib ko'rish xizmatlari.", icon: <IconKey /> },
   { id: "password", label: "Xavfsizlik", title: "Xavfsizlik", sub: "Admin parolini o'zgartirish.", icon: <IconLock /> },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
-function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: () => void }) {
+function AdminHome({ autoPrompt, store, onLogout }: { autoPrompt: boolean; store: StoreInfo | null; onLogout: () => void }) {
   const [tab, setTab] = useState<TabId>("overview");
   const settings = useAdminSettings(onLogout);
   const orders = useAdminOrders(onLogout);
@@ -145,8 +150,6 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
 
   // Saving an OpenAI key turns the "write prompt from image" button on or off.
   const hasOpenAI = settings.data ? Boolean(settings.data.keys.openai.source) : autoPrompt;
-  const credits = settings.data?.photoroomCredits ?? null;
-  const liveCredits = settings.data?.decartCredits ?? null;
 
   const navButton = (t: (typeof TABS)[number]) => (
     <button key={t.id} type="button" className={tab === t.id ? "on" : ""} onClick={() => go(t.id)} aria-current={tab === t.id ? "page" : undefined}>
@@ -162,28 +165,24 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
       <aside className="adm-side">
         <div className="adm-brand">
           SnapFit
-          <small>Boshqaruv paneli</small>
+          <small>{store ? store.name : "Boshqaruv paneli"}</small>
         </div>
         <nav className="adm-nav" aria-label="Bo'limlar">{TABS.map(navButton)}</nav>
         <div className="adm-side-foot">
-          {(liveCredits || credits) && (
-            <button type="button" className="adm-side-card text-left" onClick={() => go("keys")} title="API kalitlar">
-              <div className="t">Qolgan kredit</div>
-              {liveCredits && (
-                <div className="r">
-                  <span>Jonli video</span>
-                  <b className="tnum">{formatDuration(liveCredits.seconds)}</b>
-                </div>
-              )}
-              {credits && (
-                <div className="r">
-                  <span>Rasm</span>
-                  <b className="tnum">{credits.available} ta</b>
-                </div>
-              )}
-            </button>
+          {store && (
+            <div className="adm-side-card">
+              <div className="t">{store.name}</div>
+              <div className="r">
+                <span>Tarif</span>
+                <b>{store.plan}</b>
+              </div>
+              <div className="r">
+                <span>Muddati</span>
+                <b className="tnum">{formatDate(store.paidUntil)}</b>
+              </div>
+            </div>
           )}
-          <a href="/" className="adm-side-link" target="_blank" rel="noreferrer">
+          <a href="/shop" className="adm-side-link" target="_blank" rel="noreferrer">
             <IconStore /> Do&apos;konni ochish
           </a>
           <button type="button" onClick={logout} className="adm-side-link w-full text-left">
@@ -196,9 +195,9 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
         {/* phone top bar */}
         <header className="adm-top">
           <div className="adm-top-row">
-            <div className="adm-brand">SnapFit<small>admin</small></div>
+            <div className="adm-brand">SnapFit<small>{store ? store.name : "admin"}</small></div>
             <div className="flex items-center gap-1">
-              <a href="/" className="adm-side-link" aria-label="Do'konni ochish"><IconStore /></a>
+              <a href="/shop" className="adm-side-link" aria-label="Do'konni ochish"><IconStore /></a>
               <button type="button" onClick={logout} className="adm-side-link" aria-label="Chiqish"><IconLogout /></button>
             </div>
           </div>
@@ -227,7 +226,7 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
 
           <div key={tab} className="adm-fade">
             {tab === "overview" ? (
-              <Overview orders={orders.orders} settingsData={settings.data} onGo={go} />
+              <Overview orders={orders.orders} settingsData={settings.data} store={store} onGo={go} />
             ) : tab === "orders" ? (
               <OrdersPanel
                 orders={orders.orders}
@@ -239,24 +238,14 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
               />
             ) : tab === "products" ? (
               <Dashboard autoPrompt={hasOpenAI} onLogout={onLogout} />
-            ) : tab === "telegram" ? (
-              <TelegramPanel onUnauthorized={onLogout} />
             ) : tab === "password" ? (
               <PasswordPanel onUnauthorized={onLogout} />
             ) : settings.error ? (
               <p className="adm-note err">{settings.error}</p>
             ) : !settings.data ? (
               <p className="muted text-[14px]">Yuklanmoqda…</p>
-            ) : tab === "delivery" ? (
-              <DeliveryPanel initial={settings.data.delivery} onSaved={settings.setData} onUnauthorized={onLogout} />
             ) : (
-              <KeysPanel
-                keys={settings.data.keys}
-                photoroomCredits={settings.data.photoroomCredits}
-                decartCredits={settings.data.decartCredits}
-                onSaved={settings.setData}
-                onUnauthorized={onLogout}
-              />
+              <DeliveryPanel initial={settings.data.delivery} onSaved={settings.setData} onUnauthorized={onLogout} />
             )}
           </div>
         </section>
@@ -269,19 +258,12 @@ function AdminHome({ autoPrompt, onLogout }: { autoPrompt: boolean; onLogout: ()
 
 type SettingsData = ReturnType<typeof useAdminSettings>["data"];
 
-function Overview({ orders, settingsData, onGo }: { orders: Order[] | null; settingsData: SettingsData; onGo: (id: TabId) => void }) {
+function Overview({ orders, settingsData, store, onGo }: { orders: Order[] | null; settingsData: SettingsData; store: StoreInfo | null; onGo: (id: TabId) => void }) {
   const [productCount, setProductCount] = useState<number | null>(null);
-  const [telegram, setTelegram] = useState<{ ready: boolean; bot: string | null } | null>(null);
   useEffect(() => {
     fetch("/api/products", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { products?: Product[] } | null) => setProductCount(d?.products?.length ?? null))
-      .catch(() => undefined);
-    fetch("/api/admin/telegram", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { token?: { source: string | null }; chatId?: string | null; bot?: string | null } | null) => {
-        if (d) setTelegram({ ready: Boolean(d.token?.source && d.chatId), bot: d.bot ?? null });
-      })
       .catch(() => undefined);
   }, []);
 
@@ -298,28 +280,17 @@ function Overview({ orders, settingsData, onGo }: { orders: Order[] | null; sett
     };
   }, [orders]);
 
+  // Keys, bot tokens and the live-session balance are run by SnapFit (superadmin);
+  // the store only sees whether each service is on for it.
   const keys = settingsData?.keys;
-  const services: { name: string; on: boolean; note: string; tab: TabId }[] = [
+  const services: { name: string; on: boolean; note: string }[] = [
+    { name: "Jonli kiyib ko'rish", on: true, note: "SnapFit tomonidan ulangan" },
     {
-      name: "Jonli kiyib ko'rish (SnapFit)",
-      on: Boolean(keys?.decart.source),
-      note: settingsData?.decartCredits
-        ? `≈ ${formatDuration(settingsData.decartCredits.seconds)} qoldi (${settingsData.decartCredits.credits} kredit)`
-        : keys?.decart.source ? "Ulangan" : "Kalit yo'q",
-      tab: "keys",
-    },
-    {
-      name: "Rasmda kiyib ko'rish (Photoroom)",
+      name: "Rasmda kiyib ko'rish",
       on: Boolean(keys?.photoroom.source),
-      note: settingsData?.photoroomCredits ? `${settingsData.photoroomCredits.available} kredit qoldi` : keys?.photoroom.source ? "Ulangan" : "Kalit yo'q",
-      tab: "keys",
+      note: keys?.photoroom.source ? "Ulangan" : "Ulanmagan",
     },
-    {
-      name: "Telegram xabarlari",
-      on: Boolean(telegram?.ready),
-      note: telegram?.ready ? `Buyurtmalar ${telegram.bot ? "@" + telegram.bot : "botga"} keladi` : "Bot yoki chat tanlanmagan",
-      tab: "telegram",
-    },
+    { name: "Telegram xabarlari", on: true, note: "Buyurtmalar SnapFit boti orqali keladi" },
   ];
 
   return (
@@ -384,22 +355,38 @@ function Overview({ orders, settingsData, onGo }: { orders: Order[] | null; sett
         </div>
 
         <div className="adm-card">
-          <h2>Xizmatlar holati</h2>
+          <h2>Obuna</h2>
+          <p className="text-[13.5px] muted mt-1">
+            {store ? (
+              <>
+                Tarif: <b className="text-[color:var(--ink)]">{store.plan}</b>, {formatDate(store.paidUntil)} gacha
+              </>
+            ) : (
+              "Egasi hisobi"
+            )}
+          </p>
           <div className="adm-rows mt-2">
             {services.map((s) => (
-              <button key={s.name} type="button" className="adm-row text-left" onClick={() => onGo(s.tab)}>
+              <div key={s.name} className="adm-row">
                 <div className="min-w-0 flex-1">
                   <p className="text-[14px] font-medium">{s.name}</p>
                   <p className="text-[12.5px] muted">{s.note}</p>
                 </div>
                 <span className={`adm-badge ${s.on ? "on" : "off"}`}>{s.on ? "Yoqilgan" : "O'chiq"}</span>
-              </button>
+              </div>
             ))}
           </div>
         </div>
       </div>
     </div>
   );
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
 }
 
 // ---------- sign-in ----------
@@ -418,6 +405,7 @@ function NotConfigured() {
 }
 
 function LoginForm({ onSuccess }: { onSuccess: () => void }) {
+  const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -425,8 +413,8 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!password) {
-      setError("Parolni kiriting");
+    if (!login.trim() || !password) {
+      setError("Login va parolni kiriting");
       return;
     }
     setBusy(true);
@@ -435,7 +423,7 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ login: login.trim(), password }),
       });
       if (!res.ok) {
         setError(await readError(res));
@@ -454,7 +442,17 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
       <p className="adm-brand">SnapFit</p>
       <p className="text-center text-[12px] tracking-[0.2em] uppercase muted mt-2">Boshqaruv paneli</p>
       <h1 className="display text-[28px] text-center mt-8">Xush kelibsiz</h1>
-      <p className="text-center text-[14px] muted mt-1">Davom etish uchun admin parolini kiriting</p>
+      <p className="text-center text-[14px] muted mt-1">SnapFit bergan login va parolni kiriting</p>
+
+      <label className="adm-label" htmlFor="login">Login</label>
+      <input
+        id="login"
+        autoComplete="username"
+        autoFocus
+        value={login}
+        onChange={(e) => setLogin(e.target.value)}
+        className="adm-input"
+      />
 
       <label className="adm-label" htmlFor="password">Parol</label>
       <div className="relative">
@@ -462,7 +460,6 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
           id="password"
           type={show ? "text" : "password"}
           autoComplete="current-password"
-          autoFocus
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="adm-input pr-20"
@@ -475,7 +472,9 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
       <button type="submit" disabled={busy} className="adm-btn block mt-5">
         {busy ? "Tekshirilmoqda…" : "Kirish"}
       </button>
-      <a href="/" className="block text-center text-[13px] muted mt-5 hover:text-[color:var(--ink)]">← Do&apos;konga qaytish</a>
+      <p className="text-center text-[13px] muted mt-5">
+        Hisobingiz yo&apos;qmi? <a href="/#ariza" className="underline hover:text-[color:var(--ink)]">Ariza qoldiring</a>
+      </p>
     </form>
   );
 }
@@ -858,8 +857,6 @@ function IconHome() { return <Svg><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-
 function IconBox() { return <Svg><path d="M4 7.5L12 3.5l8 4v9l-8 4-8-4z" /><path d="M4 7.5l8 4 8-4M12 11.5v9" /></Svg>; }
 function IconTag() { return <Svg><path d="M3.5 12.3V4.5a1 1 0 0 1 1-1h7.8l8.2 8.2a1 1 0 0 1 0 1.4l-7.8 7.8a1 1 0 0 1-1.4 0z" /><circle cx="8" cy="8" r="1.4" /></Svg>; }
 function IconTruck() { return <Svg><path d="M2.5 6.5h11v9h-11zM13.5 9.5h4l3 3v3h-7" /><circle cx="6.5" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></Svg>; }
-function IconSend() { return <Svg><path d="M21 3.5L10.5 14M21 3.5l-6.5 17-4-6.5-6.5-4z" /></Svg>; }
-function IconKey() { return <Svg><circle cx="8" cy="15" r="4" /><path d="M11 12l8.5-8.5M16.5 6.5l2.5 2.5M14.5 8.5l2 2" /></Svg>; }
 function IconLock() { return <Svg><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></Svg>; }
 function IconStore() { return <Svg><path d="M4 9.5L5.5 4h13L20 9.5M4 9.5h16M4 9.5v10.5h16V9.5M9.5 20v-5h5v5" /></Svg>; }
 function IconLogout() { return <Svg><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 16l-4-4 4-4M5 12h11" /></Svg>; }

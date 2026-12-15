@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Virtual Try-On",
+  title: "SnapFit, jonli virtual kiyinish",
   description:
-    "Add real-time virtual try-on to your product pages with SnapFit",
+    "SnapFit: onlayn doʻkon va doʻkon ekrani uchun jonli SI kiyinish",
 };
 
 export default function RootLayout({

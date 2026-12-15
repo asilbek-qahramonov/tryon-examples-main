@@ -267,7 +267,7 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
       : HINTS[framing.hint];
   } else if (timeUp) statusLabel = "Vaqt tugadi";
   else if (failed) statusLabel = "Ulanishda xatolik";
-  else if (remoteReady && status === "generating") statusLabel = "Jonli";
+  else if (remoteReady && (status === "generating" || status === "connected")) statusLabel = "Jonli";
   else if (status === "reconnecting") statusLabel = "Qayta ulanmoqda…";
   else statusLabel = "Kiyim kiydirilmoqda…";
 
@@ -291,7 +291,8 @@ export function TryOnModal({ product, onClose }: TryOnModalProps) {
     };
   }, []);
 
-  const liveNow = showRemote && status === "generating";
+  // Decart reports "generating", iKawn "connected" once frames arrive.
+  const liveNow = showRemote && (status === "generating" || status === "connected");
   // Always show the whole camera frame. Cropping it to fill a tall phone
   // screen zooms in and cuts the person off; black bars are the lesser evil.
   const videoFit = "object-contain";
